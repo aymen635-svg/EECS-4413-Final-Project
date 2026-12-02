@@ -111,3 +111,58 @@ main { max-width: 900px; margin: 40px auto; padding: 0 24px; }
     color: #6b7785;
     font-size: 14px;
 }
+
+/* Panels and forms (reserve, checkout, reservations, payments) */
+.panel {
+    background: #fff; border: 1px solid #e1e6eb; border-radius: 10px;
+    padding: 20px; margin-bottom: 24px;
+}
+.panel h2 { margin-top: 0; font-size: 20px; }
+
+.form { display: grid; gap: 14px; max-width: 420px; }
+.form label { display: grid; gap: 6px; font-size: 14px; color: #46535f; }
+.form input, .form select {
+    padding: 10px 12px; border: 1px solid #cfd8e0; border-radius: 6px;
+    font-size: 15px; background: #fff;
+}
+button.btn { border: none; font-size: 15px; cursor: pointer; }
+button.btn:disabled { background: #9db8e0; cursor: not-allowed; }
+.btn.secondary { background: #fff; color: #1f6feb; border: 1px solid #1f6feb; }
+.btn.secondary:hover { background: #eef4fe; }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+.btn.danger { background: #fff; color: #c0392b; border: 1px solid #c0392b; }
+.btn.danger:hover { background: #fbeeee; }
+
+.success { color: #1d7a3a; }
+.notice {
+    padding: 12px 14px; border-radius: 8px; margin: 12px 0;
+    background: #e3f6e8; color: #1d7a3a;
+}
+.notice.error { background: #fbeeee; color: #a03030; }
+.notice[hidden] { display: none; }
+
+/* Key/value summary */
+.summary {
+    display: grid; grid-template-columns: max-content 1fr;
+    gap: 8px 20px; margin: 0 0 18px;
+}
+.summary dt { color: #5b6878; }
+.summary dd { margin: 0; font-weight: 600; }
+.summary dd.amount { font-size: 22px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: #fff; }
+th, td {
+    border-bottom: 1px solid #e1e6eb; padding: 10px 12px;
+    text-align: left; white-space: nowrap; font-size: 14px;
+}
+th { color: #5b6878; font-weight: 600; background: #f8fafb; }
+td.actions { display: flex; gap: 8px; }
+
+/* Reservation and payment status badges */
+.badge.pending_payment, .badge.pending { background: #fff4d6; color: #8a6d1a; }
+.badge.confirmed, .badge.succeeded { background: #e3f6e8; color: #1d7a3a; }
+.badge.completed { background: #e3eefc; color: #1f5fbf; }
+.badge.cancelled, .badge.expired, .badge.refunded { background: #eceff2; color: #5b6878; }
+.badge.failed { background: #f3e3e3; color: #a03030; }

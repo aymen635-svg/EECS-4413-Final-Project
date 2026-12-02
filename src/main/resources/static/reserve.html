@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reserve - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-payments.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
+
+<main>
+    <p><a href="/machines.html">&larr; Back to machines</a></p>
+    <h1>Reserve a machine</h1>
+
+    <div class="panel" id="machinePanel" hidden>
+        <dl class="summary">
+            <dt>Machine</dt><dd id="mNumber"></dd>
+            <dt>Type</dt><dd id="mType"></dd>
+            <dt>Status</dt><dd id="mStatus"></dd>
+        </dl>
+
+        <form id="reserveForm" class="form">
+            <label>Start time
+                <input id="start" type="datetime-local" step="900" required>
+            </label>
+            <label>Duration
+                <select id="duration">
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60" selected>1 hour</option>
+                    <option value="90">1 hour 30 minutes</option>
+                    <option value="120">2 hours</option>
+                </select>
+            </label>
+            <p class="muted" id="endPreview"></p>
+            <button type="submit" id="reserveButton" class="btn">Continue to checkout</button>
+            <p class="muted">Your slot is held for 15 minutes while you pay. The price is shown at checkout.</p>
+        </form>
+    </div>
+
+    <p id="error" class="notice error" hidden></p>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
+<script>
+    const machineId = new URLSearchParams(location.search).get("machineId");
+    const startInput = document.querySelector("#start");
+    const durationInput = document.querySelector("#duration");
+
+    function showError(message) {
+        const error = document.querySelector("#error");
+        error.textContent = message;
+        error.hidden = false;
+    }
+
+    // Local "YYYY-MM-DDTHH:mm:00" (the backend uses LocalDateTime, no time zone)
+    function toLocalIso(date) {
+        const pad = n => String(n).padStart(2, "0");
+        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
+            "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":00";
+    }
+
+    // Next quarter hour at least 15 minutes from now
+    function defaultStart() {
+        const d = new Date(Date.now() + 15 * 60 * 1000);
+        d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+        return d;
+    }
+
+    function endTime() {
+        const start = new Date(startInput.value);
+        return new Date(start.getTime() + Number(durationInput.value) * 60 * 1000);
+    }
+
+    function updatePreview() {
+        document.querySelector("#endPreview").textContent =
+            startInput.value ? "Ends " + formatDateTime(endTime()) : "";
+    }
+
+    (async () => {
+        const user = await setupNav();
+        if (!user) return;
+
+        if (!machineId) {
+            showError("No machine selected. Pick one from the machines page.");
+            return;
+        }
+
+        let machine;
+        try {
+            machine = await api("/api/machines/" + encodeURIComponent(machineId));
+        } catch (err) {
+            showError(err.message);
+            return;
+        }
+
+        document.querySelector("#mNumber").textContent = machine.machineNumber;
+        document.querySelector("#mType").textContent = machine.machineType === "WASHER" ? "Washer" : "Dryer";
+        document.querySelector("#mStatus").replaceChildren(statusBadge(machine.status));
+        document.querySelector("#machinePanel").hidden = false;
+
+        if (!machine.active || machine.status === "OUT_OF_SERVICE" || machine.status === "IN_USE") {
+            document.querySelector("#reserveForm").hidden = true;
+            showError("This machine can't be reserved right now.");
+            return;
+        }
+
+        const start = defaultStart();
+        startInput.value = toLocalIso(start).slice(0, 16);
+        startInput.min = toLocalIso(new Date()).slice(0, 16);
+        updatePreview();
+    })();
+
+    startInput.addEventListener("input", updatePreview);
+    durationInput.addEventListener("change", updatePreview);
+
+    document.querySelector("#reserveForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        document.querySelector("#error").hidden = true;
+
+        const start = new Date(startInput.value);
+        if (isNaN(start) || start <= new Date()) {
+            showError("Please choose a start time in the future.");
+            return;
+        }
+
+        const button = document.querySelector("#reserveButton");
+        button.disabled = true;
+        button.textContent = "Reserving...";
+        try {
+            const reservation = await api("/api/reservations", {
+                method: "POST",
+                body: JSON.stringify({
+                    machineId: Number(machineId),
+                    startTime: toLocalIso(start),
+                    endTime: toLocalIso(endTime())
+                })
+            });
+            location.href = "/payments.html?reservationId=" + reservation.reservationId;
+        } catch (err) {
+            showError(err.message);
+            button.disabled = false;
+            button.textContent = "Continue to checkout";
+        }
+    });
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@ import com.laundromat.model.User;
 import com.laundromat.repository.MachineRepository;
 import com.laundromat.repository.ReservationRepository;
 import com.laundromat.repository.UserRepository;
+import com.laundromat.service.PaymentService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class ReservationService {
     private final ReservationRepository reservations;
     private final MachineRepository machines;
     private final UserRepository users;
+    private final PaymentService paymentService;
 
     private static final List<String> BLOCKING =
             List.of("PENDING_PAYMENT", "CONFIRMED");
@@ -28,11 +30,13 @@ public class ReservationService {
     public ReservationService(
             ReservationRepository reservations,
             MachineRepository machines,
-            UserRepository users
+            UserRepository users,
+            PaymentService paymentService
     ) {
         this.reservations = reservations;
         this.machines = machines;
         this.users = users;
+        this.paymentService = paymentService;
     }
 
     // Create a reservation
@@ -158,7 +162,13 @@ public class ReservationService {
             );
         }
 
+        boolean wasPaid = "CONFIRMED".equals(reservation.getStatus());
         reservation.setStatus("CANCELLED");
+
+        // A confirmed reservation was paid for: mark its payment REFUNDED
+        if (wasPaid) {
+            paymentService.refundReservation(reservation.getId());
+        }
 
         return reservations.save(reservation);
     }

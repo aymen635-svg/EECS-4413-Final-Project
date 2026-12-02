@@ -3,79 +3,103 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Admin: Payments</title>
-    <link rel="stylesheet" href="style.css">
+    <title>Admin: Payments - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
 </head>
-<body class="wide">
-<p><a href="index.html">&larr; Home</a></p>
-<h1>All payments</h1>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-payments.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
 
-<label for="status">Filter by status</label>
-<select id="status">
-    <option value="">All</option>
-    <option value="SUCCEEDED">Succeeded</option>
-    <option value="FAILED">Failed</option>
-    <option value="PENDING">Pending</option>
-    <option value="REFUNDED">Refunded</option>
-</select>
+<main>
+    <h1>All payments</h1>
 
-<p id="totals"></p>
-<p id="error" class="error"></p>
+    <div class="filters">
+        <label>Status
+            <select id="status">
+                <option value="">All statuses</option>
+                <option value="SUCCEEDED">Succeeded</option>
+                <option value="FAILED">Failed</option>
+                <option value="PENDING">Pending</option>
+                <option value="REFUNDED">Refunded</option>
+            </select>
+        </label>
+    </div>
 
-<div class="table-wrap">
-    <table>
-        <thead>
-        <tr>
-            <th>#</th><th>Customer</th><th>Reservation</th><th>Machine</th><th>Amount</th>
-            <th>Status</th><th>Method</th><th>Transaction</th><th>Date</th><th>Note</th>
-        </tr>
-        </thead>
-        <tbody id="payments"></tbody>
-    </table>
-</div>
+    <p id="totals" class="muted"></p>
+    <p id="error" class="notice error" hidden></p>
 
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>#</th><th>Customer</th><th>Reservation</th><th>Machine</th><th>Amount</th>
+                <th>Status</th><th>Transaction</th><th>Date</th><th>Note</th>
+            </tr>
+            </thead>
+            <tbody id="payments"></tbody>
+        </table>
+    </div>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
 <script>
     async function loadPayments() {
         const status = document.querySelector("#status").value;
-        const response = await fetch("/api/admin/payments" + (status ? "?status=" + status : ""));
         const error = document.querySelector("#error");
-        if (!response.ok) {
-            if (response.status === 401) {
-                location.href = "login.html";
-                return;
-            }
-            error.textContent = (await response.json()).message;
+        let payments;
+        try {
+            payments = await api("/api/admin/payments" + (status ? "?status=" + status : ""));
+        } catch (err) {
+            error.textContent = err.message;
+            error.hidden = false;
             return;
         }
-        error.textContent = "";
+        error.hidden = true;
 
-        const payments = await response.json();
         const body = document.querySelector("#payments");
         body.replaceChildren();
         let succeededTotal = 0;
         for (const p of payments) {
-            if (p.paymentStatus === "SUCCEEDED") {
-                succeededTotal += Number(p.amount);
-            }
+            if (p.paymentStatus === "SUCCEEDED") succeededTotal += Number(p.amount);
             const row = document.createElement("tr");
             const cells = [
-                p.id, p.customerEmail, "#" + p.reservationId + " (" + p.reservationStatus + ")", p.machineNumber,
-                Number(p.amount).toFixed(2) + " " + p.currency, p.paymentStatus, p.paymentMethod,
-                p.transactionRef || "", new Date(p.paymentDate).toLocaleString(), p.failureReason || ""
+                p.id, p.customerEmail, "#" + p.reservationId + " (" + p.reservationStatus.replace(/_/g, " ") + ")",
+                p.machineNumber, formatMoney(p.amount, p.currency), statusBadge(p.paymentStatus),
+                p.transactionRef || "", formatDateTime(p.paymentDate), p.failureReason || ""
             ];
             for (const value of cells) {
                 const cell = document.createElement("td");
-                cell.textContent = value;
+                if (value instanceof Node) cell.appendChild(value); else cell.textContent = value;
                 row.appendChild(cell);
             }
             body.appendChild(row);
         }
         document.querySelector("#totals").textContent =
-            payments.length + " payment(s) shown. Succeeded total: " + succeededTotal.toFixed(2);
+            payments.length + " payment(s) shown. Succeeded total: " + formatMoney(succeededTotal);
     }
 
-    document.querySelector("#status").addEventListener("change", loadPayments);
-    loadPayments();
+    (async () => {
+        const user = await setupNav();
+        if (!user) return;
+        if (user.role !== "ADMIN") {
+            const error = document.querySelector("#error");
+            error.textContent = "Admins only.";
+            error.hidden = false;
+            return;
+        }
+        document.querySelector("#status").addEventListener("change", loadPayments);
+        await loadPayments();
+    })();
 </script>
 </body>
 </html>
