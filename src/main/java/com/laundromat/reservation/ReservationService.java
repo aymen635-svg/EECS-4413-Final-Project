@@ -1,81 +1,141 @@
+package com.laundromat.reservation;
 
-package com.laundromat.smart_laundromat.reservation;
-import com.laundromat.smart_laundromat.machine.*;
+import com.laundromat.model.Machine;
+import com.laundromat.model.Reservation;
+import com.laundromat.model.User;
+
+import com.laundromat.repository.MachineRepository;
+import com.laundromat.repository.ReservationRepository;
+import com.laundromat.repository.UserRepository;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 
 @Service
-@Transactional(readOnly = true)
 public class ReservationService {
 
     private final ReservationRepository reservations;
     private final MachineRepository machines;
-    private final CurrentUserProvider currentUser;
+    private final UserRepository users;
 
-    private static final List<Reservation.ReservationStatus> BLOCKING = List.of(Reservation.ReservationStatus.PENDING_PAYMENT, Reservation.ReservationStatus.CONFIRMED);
+    private static final List<String> BLOCKING =
+            List.of("PENDING_PAYMENT", "CONFIRMED");
 
-    public ReservationService(ReservationRepository reservations, MachineRepository machines, CurrentUserProvider currentUser) {
+    public ReservationService(
+            ReservationRepository reservations,
+            MachineRepository machines,
+            UserRepository users
+    ) {
         this.reservations = reservations;
         this.machines = machines;
-        this.currentUser = currentUser;
+        this.users = users;
     }
 
     // Create a reservation
     @Transactional
-    public Reservation create(ReservationRequest request) {
-
-        Long userId = currentUser.currentUserId();
+    public Reservation create(
+            ReservationRequest request,
+            Long userId
+    ) {
 
         if (userId == null) {
-            throw new SecurityException("Login required");
-        }
-
-        Machine machine = machines.findByIdForUpdate(request.machineId())
-            .orElseThrow(() -> new IllegalArgumentException("Machine not found"));
-
-        if (!machine.isActive() || machine.getStatus() == Machine.MachineStatus.OUT_OF_SERVICE|| machine.getStatus() == Machine.MachineStatus.IN_USE) {
-             throw new IllegalStateException("Machine is not bookable");
-        }
-
-        List<Reservation> conflicts = reservations.findByMachine_MachineIdAndStatusInAndStartTimeLessThanAndEndTimeGreaterThan(
-                machine.getMachineId(),
-                BLOCKING,
-                request.endTime(),
-                request.startTime()
-            );
-
-        if (!conflicts.isEmpty()) {
-            throw new IllegalStateException(
-                "Machine is already reserved for that time"
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Login required"
             );
         }
 
-        Reservation reservation = new Reservation(userId, machine,request.startTime(), request.endTime());
+        // Retrieve machine with pessimistic lock
+        Machine machine = machines.findByIdForUpdate(
+                request.machineId()
+        ).orElseThrow(() ->
+                new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Machine not found"
+                )
+        );
 
-        return reservations.save(reservation);
+        // Check whether machine can be reserved
+        if (!machine.isActive()
+                || "OUT_OF_SERVICE".equalsIgnoreCase(machine.getStatus())
+                || "IN_USE".equalsIgnoreCase(machine.getStatus())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Machine is not bookable"
+            );
+        }
+
+        // Check overlapping reservations
+        if (reservations.existsOverlappingReservation(
+                machine.getId(),
+                request.startTime(),
+                request.endTime()
+        )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Machine is already reserved for that time"
+            );
+        }
+
+        // Retrieve logged-in user
+        User user = users.findById(userId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.UNAUTHORIZED,
+                                "User session is invalid"
+                        )
+                );
+
+        // Save reservation using shared model
+        return reservations.save(
+                new Reservation(
+                        user,
+                        machine,
+                        request.startTime(),
+                        request.endTime()
+                )
+        );
     }
 
     // Retrieve reservations belonging to logged-in customer
-    public List<Reservation> mine() {
-
-        Long userId = currentUser.currentUserId();
+    @Transactional(readOnly = true)
+    public List<Reservation> mine(Long userId) {
 
         if (userId == null) {
-            throw new SecurityException("Login required");
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Login required"
+            );
         }
 
-        return reservations.findByUserIdOrderByStartTimeDesc(userId);
+        return reservations.findByUserId(userId);
     }
 
     // Retrieve reservation if user owns it or is admin
-    public Reservation getOwned(Long id) {
+    @Transactional(readOnly = true)
+    public Reservation getOwned(
+            Long id,
+            Long userId,
+            boolean admin
+    ) {
 
         Reservation reservation = find(id);
 
-        if (!currentUser.isAdmin() && !reservation.getUserId().equals(currentUser.currentUserId())) {
+        if (!admin && (
+                userId == null
+                || !reservation.getUser().getId().equals(userId)
+        )) {
 
-            throw new SecurityException("You cannot access this reservation");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot access this reservation"
+            );
         }
 
         return reservation;
@@ -83,17 +143,35 @@ public class ReservationService {
 
     // Cancel reservation
     @Transactional
-    public Reservation cancel(Long id) {
+    public Reservation cancel(
+            Long id,
+            Long userId,
+            boolean admin
+    ) {
 
-        Reservation reservation = getOwned(id);
+        Reservation reservation = getOwned(id, userId, admin);
 
-        reservation.cancel();
+        if ("COMPLETED".equals(reservation.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Completed reservations cannot be cancelled"
+            );
+        }
+
+        reservation.setStatus("CANCELLED");
 
         return reservations.save(reservation);
     }
 
-    // Find reservation with Machine loaded
+    // Find reservation
     private Reservation find(Long id) {
-      return reservations.findByIdWithMachine(id).orElseThrow(() -> new IllegalArgumentException("Reservation not found"));
+
+        return reservations.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Reservation not found"
+                        )
+                );
     }
 }

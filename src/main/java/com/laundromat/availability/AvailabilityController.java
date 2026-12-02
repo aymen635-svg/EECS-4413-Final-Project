@@ -1,5 +1,5 @@
-package com.laundromat.smart_laundromat.availabilty;
-import com.laundromat.smart_laundromat.machine.*;
+package com.laundromat.availability;
+import com.laundromat.model.Machine;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/machines/availability")
+@RequestMapping("/api/machines/availability")
 public class AvailabilityController {
 
     private final AvailabilityService service;
@@ -28,7 +28,7 @@ public class AvailabilityController {
         LocalDateTime endTime,
 
         @RequestParam(required = false)
-        Machine.MachineType category
+        String category
     ) {
         return service.available(startTime, endTime, category);
     }

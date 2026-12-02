@@ -1,6 +1,7 @@
-package com.laundromat.smart_laundromat.availabilty;
-import com.laundromat.smart_laundromat.machine.*;
-import com.laundromat.smart_laundromat.reservation.*;
+package com.laundromat.availability;
+import com.laundromat.model.Machine;
+import com.laundromat.repository.MachineRepository;
+import com.laundromat.repository.ReservationRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,24 +21,44 @@ public class AvailabilityService {
         this.reservations = reservations;
     }
 
-    public List<Machine> available(LocalDateTime start, LocalDateTime end,Machine.MachineType category) {
-         if (start == null || end == null || !end.isAfter(start)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "endTime must be after startTime");
-        }
+    public List<Machine> available(
+        LocalDateTime start,
+        LocalDateTime end,
+        String category
+) {
 
-        Set<Long> reservedMachineIds = reservations.findByStatusInAndStartTimeLessThanAndEndTimeGreaterThan(
-                List.of(Reservation.ReservationStatus.PENDING_PAYMENT,Reservation.ReservationStatus.CONFIRMED),end,start)
-            .stream().map(reservation ->reservation.getMachine().getMachineId()).collect(Collectors.toSet());
-
-        return machines.findByActiveTrue().stream()
-            .filter(machine ->
-                machine.getStatus() != Machine.MachineStatus.OUT_OF_SERVICE)
-            .filter(machine ->
-                machine.getStatus() != Machine.MachineStatus.IN_USE)
-            .filter(machine ->
-                category == null || machine.getMachineType() == category)
-            .filter(machine ->
-                !reservedMachineIds.contains(machine.getMachineId()))
-            .toList();
+    if (start == null || end == null || !end.isAfter(start)) {
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "endTime must be after startTime"
+        );
     }
+
+    // Determine overlap per machine using the shared reservation repository.
+    // Canceled reservations do not block.
+
+    return machines.findByActiveTrue()
+            .stream()
+
+            .filter(m ->
+                    !"OUT_OF_SERVICE".equalsIgnoreCase(m.getStatus())
+                    && !"IN_USE".equalsIgnoreCase(m.getStatus())
+            )
+
+            .filter(m ->
+                    category == null
+                    || category.equalsIgnoreCase(m.getMachineType())
+            )
+
+            .filter(m ->
+                    !reservations.existsOverlappingReservation(
+                            m.getId(),
+                            start,
+                            end
+                    )
+            )
+
+            .toList();
 }
+}
+

@@ -1,4 +1,4 @@
-package com.laundromat.smart_laundromat.machine;
+package com.laundromat.machine;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -11,10 +11,10 @@ public record MachineRequest(
     String machineNumber,
 
     @NotNull
-    Machine.MachineType machineType,
+    String machineType,
 
     @NotNull
-    Machine.MachineStatus status,
+    String status,
 
     @NotNull
     Boolean isActive

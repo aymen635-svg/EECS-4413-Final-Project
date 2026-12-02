@@ -1,6 +1,6 @@
-package com.laundromat.smart_laundromat.machine;
+package com.laundromat.machine;
 import jakarta.validation.constraints.NotNull;
 
 public record MachineStatusRequest(
-    @NotNull Machine.MachineStatus status
+    @NotNull String status
 ) {}
