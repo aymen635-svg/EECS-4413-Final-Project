@@ -3,160 +3,180 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Payments</title>
-    <link rel="stylesheet" href="style.css">
+    <title>Payments - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
 </head>
-<body class="wide">
-<p><a href="index.html">&larr; Home</a></p>
-<h1>Payments</h1>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-payments.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
 
-<!-- Pay for a reservation. Open as payments.html?reservationId=123 (e.g. from the booking page) -->
-<section id="paySection" hidden>
-    <h2>Pay for reservation</h2>
-    <dl class="summary">
-        <dt>Reservation</dt><dd id="qReservation"></dd>
-        <dt>Machine</dt><dd id="qMachine"></dd>
-        <dt>Time</dt><dd id="qTime"></dd>
-        <dt>Status</dt><dd id="qStatus"></dd>
-        <dt>Amount due</dt><dd id="qAmount"></dd>
-        <dt>Pay before</dt><dd id="qPayBefore"></dd>
-    </dl>
+<main>
+    <!-- Checkout: shown when opened as payments.html?reservationId=123 (reserve.html sends you here) -->
+    <section id="checkout" hidden>
+        <h1>Checkout</h1>
+        <div class="panel">
+            <dl class="summary">
+                <dt>Reservation</dt><dd id="qReservation"></dd>
+                <dt>Machine</dt><dd id="qMachine"></dd>
+                <dt>Time</dt><dd id="qTime"></dd>
+                <dt>Status</dt><dd id="qStatus"></dd>
+                <dt>Amount due</dt><dd id="qAmount" class="amount"></dd>
+                <dt id="qPayBeforeLabel">Pay before</dt><dd id="qPayBefore"></dd>
+            </dl>
 
-    <form id="payForm">
-        <label for="token">Test payment method (no real cards are accepted)</label>
-        <select id="token">
-            <option value="tok_visa">Test Visa: succeeds</option>
-            <option value="tok_mastercard">Test Mastercard: succeeds</option>
-            <option value="tok_chargeDeclined">Test card: declined</option>
-            <option value="tok_chargeDeclinedInsufficientFunds">Test card: insufficient funds</option>
-            <option value="tok_chargeDeclinedExpiredCard">Test card: expired</option>
-        </select>
-        <button type="submit" id="payButton">Pay</button>
-    </form>
-    <p id="result"></p>
-</section>
+            <form id="payForm" class="form">
+                <label>Test payment method
+                    <select id="token">
+                        <option value="tok_visa">Test Visa: succeeds</option>
+                        <option value="tok_mastercard">Test Mastercard: succeeds</option>
+                        <option value="tok_chargeDeclined">Test card: declined</option>
+                        <option value="tok_chargeDeclinedInsufficientFunds">Test card: insufficient funds</option>
+                        <option value="tok_chargeDeclinedExpiredCard">Test card: expired</option>
+                    </select>
+                </label>
+                <button type="submit" id="payButton" class="btn">Pay now</button>
+                <p class="muted">Payments are simulated. Real card details are never collected.</p>
+            </form>
 
-<p id="error" class="error"></p>
+            <p id="result" class="notice" hidden></p>
+            <p id="doneLinks" hidden>
+                <a class="btn" href="/my-reservations.html">View my reservations</a>
+                <a class="btn secondary" href="/machines.html">Book another machine</a>
+            </p>
+        </div>
+    </section>
 
-<h2>My payment history</h2>
-<div class="table-wrap">
-    <table>
-        <thead>
-        <tr><th>#</th><th>Reservation</th><th>Machine</th><th>Amount</th><th>Status</th><th>Date</th><th>Note</th></tr>
-        </thead>
-        <tbody id="history"></tbody>
-    </table>
-</div>
-<p id="emptyHistory" hidden>No payments yet.</p>
+    <p id="error" class="notice error" hidden></p>
 
+    <h1 id="historyTitle">My payments</h1>
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr><th>#</th><th>Reservation</th><th>Machine</th><th>Amount</th><th>Status</th><th>Date</th><th>Note</th></tr>
+            </thead>
+            <tbody id="history"></tbody>
+        </table>
+    </div>
+    <p id="emptyHistory" class="muted" hidden>No payments yet.</p>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
 <script>
     const reservationId = new URLSearchParams(location.search).get("reservationId");
     // One key per payment attempt: a double-click or network retry reuses it, so the
     // server never charges twice. A new key is made after each finished attempt.
     let idempotencyKey = crypto.randomUUID();
 
-    function money(amount, currency) {
-        return Number(amount).toFixed(2) + " " + (currency || "");
+    function showError(message) {
+        const error = document.querySelector("#error");
+        error.textContent = message;
+        error.hidden = !message;
     }
 
-    function when(value) {
-        return value ? new Date(value).toLocaleString() : "";
-    }
-
-    async function readError(response) {
-        if (response.status === 401) {
-            location.href = "login.html";
-            return "Please sign in";
-        }
-        try {
-            return (await response.json()).message || "Request failed";
-        } catch {
-            return "Request failed";
-        }
+    function showResult(message, ok) {
+        const result = document.querySelector("#result");
+        result.textContent = message;
+        result.className = ok ? "notice" : "notice error";
+        result.hidden = false;
     }
 
     async function loadQuote() {
-        const response = await fetch("/api/payments/quote?reservationId=" + encodeURIComponent(reservationId));
-        if (!response.ok) {
-            document.querySelector("#error").textContent = await readError(response);
+        let q;
+        try {
+            q = await api("/api/payments/quote?reservationId=" + encodeURIComponent(reservationId));
+        } catch (err) {
+            showError(err.message);
             return;
         }
-        const q = await response.json();
         document.querySelector("#qReservation").textContent = "#" + q.reservationId;
-        document.querySelector("#qMachine").textContent = q.machineNumber + " (" + q.machineType + ")";
-        document.querySelector("#qTime").textContent = when(q.startTime) + " to " + when(q.endTime);
-        document.querySelector("#qStatus").textContent = q.reservationStatus;
-        document.querySelector("#qAmount").textContent = money(q.amount, q.currency);
-        document.querySelector("#qPayBefore").textContent = q.payBefore ? when(q.payBefore) : "n/a";
-        document.querySelector("#payForm").hidden = q.reservationStatus !== "PENDING_PAYMENT";
-        document.querySelector("#paySection").hidden = false;
+        document.querySelector("#qMachine").textContent =
+            q.machineNumber + " (" + (q.machineType === "WASHER" ? "Washer" : "Dryer") + ")";
+        document.querySelector("#qTime").textContent =
+            formatDateTime(q.startTime) + " to " + new Date(q.endTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        document.querySelector("#qStatus").replaceChildren(statusBadge(q.reservationStatus));
+        document.querySelector("#qAmount").textContent = formatMoney(q.amount, q.currency);
+
+        const pending = q.reservationStatus === "PENDING_PAYMENT";
+        document.querySelector("#qPayBefore").textContent = pending ? formatDateTime(q.payBefore) : "";
+        document.querySelector("#qPayBefore").hidden = !pending;
+        document.querySelector("#qPayBeforeLabel").hidden = !pending;
+        document.querySelector("#payForm").hidden = !pending;
+        document.querySelector("#doneLinks").hidden = pending;
+        document.querySelector("#checkout").hidden = false;
     }
 
     document.querySelector("#payForm").addEventListener("submit", async (event) => {
         event.preventDefault();
         const button = document.querySelector("#payButton");
-        const result = document.querySelector("#result");
         button.disabled = true;
-        result.textContent = "Processing...";
-        result.className = "";
+        button.textContent = "Processing...";
+        document.querySelector("#result").hidden = true;
 
         try {
             const response = await fetch("/api/payments", {
                 method: "POST",
+                credentials: "include",
                 headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
                 body: JSON.stringify({
                     reservationId: Number(reservationId),
                     paymentToken: document.querySelector("#token").value
                 })
             });
+            if (response.status === 401) {
+                location.href = "/login.html";
+                return;
+            }
+            const body = await response.json().catch(() => ({}));
 
             if (response.status === 201) {
-                const p = await response.json();
-                result.textContent = "Payment successful (" + money(p.amount, p.currency) + "). Your reservation is confirmed.";
-                result.className = "success";
+                showResult("Payment successful: " + formatMoney(body.amount, body.currency) +
+                    ". Your reservation is confirmed.", true);
             } else if (response.status === 402) {
-                const p = await response.json();
-                result.textContent = "Payment declined: " + p.failureReason + " You can try again.";
-                result.className = "error";
+                showResult("Payment declined: " + body.failureReason + " Choose another method and try again.", false);
             } else {
-                result.textContent = await readError(response);
-                result.className = "error";
+                showResult(body.message || "Payment failed. Please try again.", false);
             }
             idempotencyKey = crypto.randomUUID();
         } catch {
             // Network error: keep the same key so a retry cannot double-charge
-            result.textContent = "Could not reach the server. Please try again.";
-            result.className = "error";
+            showResult("Could not reach the server. Please try again.", false);
         } finally {
             button.disabled = false;
+            button.textContent = "Pay now";
         }
         await loadQuote();
         await loadHistory();
     });
 
     async function loadHistory() {
-        const response = await fetch("/api/payments");
-        if (!response.ok) {
-            document.querySelector("#error").textContent = await readError(response);
+        let payments;
+        try {
+            payments = await api("/api/payments");
+        } catch (err) {
+            showError(err.message);
             return;
         }
-        const payments = await response.json();
         const body = document.querySelector("#history");
         body.replaceChildren();
         for (const p of payments) {
             const row = document.createElement("tr");
             const cells = [
-                p.id,
-                "#" + p.reservationId,
-                p.machineNumber,
-                money(p.amount, p.currency),
-                p.paymentStatus,
-                when(p.paymentDate),
-                p.failureReason || ""
+                p.id, "#" + p.reservationId, p.machineNumber, formatMoney(p.amount, p.currency),
+                statusBadge(p.paymentStatus), formatDateTime(p.paymentDate), p.failureReason || ""
             ];
             for (const value of cells) {
                 const cell = document.createElement("td");
-                cell.textContent = value;
+                if (value instanceof Node) cell.appendChild(value); else cell.textContent = value;
                 row.appendChild(cell);
             }
             body.appendChild(row);
@@ -164,10 +184,15 @@
         document.querySelector("#emptyHistory").hidden = payments.length > 0;
     }
 
-    if (reservationId) {
-        loadQuote();
-    }
-    loadHistory();
+    (async () => {
+        const user = await setupNav();
+        if (!user) return;
+        if (reservationId) {
+            document.querySelector("#historyTitle").textContent = "Payment history";
+            await loadQuote();
+        }
+        await loadHistory();
+    })();
 </script>
 </body>
 </html>

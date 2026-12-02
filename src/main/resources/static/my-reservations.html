@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My reservations - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-payments.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
+
+<main>
+    <h1>My reservations</h1>
+    <p id="error" class="notice error" hidden></p>
+    <p id="message" class="notice" hidden></p>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr><th>#</th><th>Machine</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody id="reservations"></tbody>
+        </table>
+    </div>
+    <p id="empty" class="muted" hidden>No reservations yet. <a href="/machines.html">Browse machines</a> to book one.</p>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
+<script>
+    function notice(id, text) {
+        const el = document.querySelector(id);
+        el.textContent = text;
+        el.hidden = !text;
+    }
+
+    async function cancelReservation(r) {
+        const paid = r.status === "CONFIRMED";
+        if (!confirm("Cancel reservation #" + r.reservationId + " on " + r.machineNumber + "?")) return;
+        try {
+            await api("/api/reservations/" + r.reservationId + "/cancel", { method: "PATCH" });
+            notice("#message", "Reservation #" + r.reservationId + " cancelled." +
+                (paid ? " Your payment will be refunded." : ""));
+            notice("#error", "");
+            await loadReservations();
+        } catch (err) {
+            notice("#error", err.message);
+        }
+    }
+
+    async function loadReservations() {
+        let reservations;
+        try {
+            reservations = await api("/api/reservations");
+        } catch (err) {
+            notice("#error", err.message);
+            return;
+        }
+        reservations.sort((a, b) => b.reservationId - a.reservationId);
+
+        const body = document.querySelector("#reservations");
+        body.replaceChildren();
+        for (const r of reservations) {
+            const row = document.createElement("tr");
+            for (const value of ["#" + r.reservationId, r.machineNumber,
+                                 formatDateTime(r.startTime), formatDateTime(r.endTime)]) {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            }
+            const statusCell = document.createElement("td");
+            statusCell.appendChild(statusBadge(r.status));
+            row.appendChild(statusCell);
+
+            const actions = document.createElement("td");
+            actions.className = "actions";
+            if (r.status === "PENDING_PAYMENT") {
+                const pay = document.createElement("a");
+                pay.className = "btn small";
+                pay.href = "/payments.html?reservationId=" + r.reservationId;
+                pay.textContent = "Pay now";
+                actions.appendChild(pay);
+            }
+            if (r.status === "PENDING_PAYMENT" || r.status === "CONFIRMED") {
+                const cancel = document.createElement("button");
+                cancel.className = "btn small danger";
+                cancel.textContent = "Cancel";
+                cancel.addEventListener("click", () => cancelReservation(r));
+                actions.appendChild(cancel);
+            }
+            row.appendChild(actions);
+            body.appendChild(row);
+        }
+        document.querySelector("#empty").hidden = reservations.length > 0;
+    }
+
+    (async () => {
+        const user = await setupNav();
+        if (user) await loadReservations();
+    })();
+</script>
+</body>
+</html>

@@ -106,9 +106,9 @@ Admin only (403 for customers). Optional `status`: `PENDING`, `SUCCEEDED`, `FAIL
 
 ## For other modules
 
-- **Booking:** link customers to `payments.html?reservationId={id}` after creating a reservation.
-  When a `CONFIRMED` reservation is cancelled, call `paymentService.refundReservation(id)`
-  (marks the payment `REFUNDED`). Reservations must start as `PENDING_PAYMENT` (the entity default).
+- **Booking (wired up):** `reserve.html` sends customers to `payments.html?reservationId={id}` after
+  creating a reservation. `ReservationService.cancel()` calls `paymentService.refundReservation(id)`
+  when a `CONFIRMED` reservation is cancelled, so its payment becomes `REFUNDED`.
 - **Notifications:** listen for `com.laundromat.event.PaymentCompletedEvent` with
   `@TransactionalEventListener` so it only fires after the payment commits.
 - **Analytics:** count completed payments with `paymentRepository.findByPaymentStatus("SUCCEEDED")`.
@@ -121,11 +121,20 @@ Three nullable columns were added to `payments` (Hibernate `ddl-auto=update` add
 
 ## Frontend
 
+Customer flow: **Machines → Reserve → Checkout → Confirmed**, with My reservations for paying
+later or cancelling.
+
+- `reserve.html?machineId={id}`: choose a start time and duration, creates the reservation
+  (`POST /api/reservations`) and redirects to checkout.
+- `my-reservations.html`: the customer's reservations with "Pay now" (pending) and "Cancel".
 - `payments.html?reservationId={id}`: shows the amount due, lets the customer choose a
   test token and pay, and shows their payment history. `payments.html` alone shows just the history.
 - `admin-payments.html`: admin table of all payments with a status filter.
 
 ## Tests
+
+`ReserveCheckoutFlowTest` (3 tests) runs the full journey through the real booking and payment APIs:
+reserve, overlap rejected, declined then successful payment, cancel refunds, readable validation errors.
 
 `src/test/java/com/laundromat/controller/PaymentControllerTest.java` (17 tests) covers success,
 server-side pricing, declined payments and retry, double payment, cancelled and expired
