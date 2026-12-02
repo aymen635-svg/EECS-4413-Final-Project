@@ -1,0 +1,25 @@
+Method  URL                              Function
+
+GET     /api/machines                    Get active machines
+GET     /api/machines/{id}               Get machine by ID
+POST    /api/machines                    Add machine
+PUT     /api/machines/{id}               Update machine
+PATCH   /api/machines/{id}/status        Change status
+DELETE  /api/machines/{id}               Deactivate machine
+
+
+Availability
+
+Method  URL                              Function
+
+GET     /api/machines/availability       Find machines available for a time slot
+
+
+Reservations
+
+Method  URL                              Function
+
+POST    /api/reservations                Create reservation
+GET     /api/reservations                Get my reservations
+GET     /api/reservations/{id}           Get reservation
+PATCH   /api/reservations/{id}/cancel    Cancel reservation
