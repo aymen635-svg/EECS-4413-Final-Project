@@ -1,0 +1,22 @@
+# Reverse proxy in front of the Spring Boot app.
+# Caddy obtains and renews a Let's Encrypt certificate for {$DOMAIN} automatically
+# and redirects HTTP to HTTPS.
+
+{$DOMAIN} {
+	encode gzip
+
+	reverse_proxy app:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

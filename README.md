@@ -35,6 +35,12 @@ If `mvn` fails inside the build with `PKIX path building failed`, antivirus HTTP
 Norton Web Shield) is intercepting the connection. Turn off HTTPS scanning while building, or build
 on another network.
 
+## Cloud deployment
+
+Deployed on an Oracle Cloud Always Free VM with Docker Compose and Caddy (automatic HTTPS).
+Public address: _add the https://...sslip.io URL here after deploying_.
+Step-by-step instructions and scripts: [deploy/README.md](deploy/README.md).
+
 ## Folders
 
 Same setup as the lectures: controller, service, repository, model under src/main/java/com/laundromat. Put your stuff in those. HTML/CSS/JS goes in src/main/resources/static.
