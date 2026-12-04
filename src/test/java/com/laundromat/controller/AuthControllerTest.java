@@ -11,6 +11,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.UUID;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -32,6 +34,10 @@ class AuthControllerTest {
     @Autowired
     MockMvc mvc;
 
+    private String newEmail() {
+        return "auth-" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
+    }
+
     private void register(String email, String password) throws Exception {
         mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -51,7 +57,7 @@ class AuthControllerTest {
     void registerCreatesCustomerWithoutReturningPassword() throws Exception {
         mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Jane\",\"email\":\"jane@test.com\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"Jane\",\"email\":\"" + newEmail() + "\",\"password\":\"password123\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("CUSTOMER"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
@@ -59,11 +65,12 @@ class AuthControllerTest {
 
     @Test
     void duplicateEmailReturns409() throws Exception {
-        register("dup@test.com", "password123");
+        String email = newEmail();
+        register(email, "password123");
 
         mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Dup\",\"email\":\"DUP@test.com\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"Dup\",\"email\":\"" + email.toUpperCase() + "\",\"password\":\"password123\"}"))
                 .andExpect(status().isConflict());
     }
 
@@ -77,21 +84,23 @@ class AuthControllerTest {
 
     @Test
     void loginThenMeReturnsUser() throws Exception {
-        register("me@test.com", "password123");
-        MockHttpSession session = login("me@test.com", "password123");
+        String email = newEmail();
+        register(email, "password123");
+        MockHttpSession session = login(email, "password123");
 
         mvc.perform(get("/api/users/me").session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("me@test.com"));
+                .andExpect(jsonPath("$.email").value(email));
     }
 
     @Test
     void wrongPasswordReturns401() throws Exception {
-        register("wrong@test.com", "password123");
+        String email = newEmail();
+        register(email, "password123");
 
         mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"wrong@test.com\",\"password\":\"nope12345\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"nope12345\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Invalid email or password"));
     }
@@ -104,8 +113,9 @@ class AuthControllerTest {
 
     @Test
     void logoutEndsSession() throws Exception {
-        register("bye@test.com", "password123");
-        MockHttpSession session = login("bye@test.com", "password123");
+        String email = newEmail();
+        register(email, "password123");
+        MockHttpSession session = login(email, "password123");
 
         mvc.perform(post("/api/auth/logout").session(session))
                 .andExpect(status().isNoContent());
@@ -116,8 +126,9 @@ class AuthControllerTest {
 
     @Test
     void customerBlockedFromAdminButAdminAllowed() throws Exception {
-        register("cust@test.com", "password123");
-        MockHttpSession customer = login("cust@test.com", "password123");
+        String email = newEmail();
+        register(email, "password123");
+        MockHttpSession customer = login(email, "password123");
 
         mvc.perform(get("/api/admin/test").session(customer))
                 .andExpect(status().isForbidden());
