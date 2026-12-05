@@ -8,3 +8,6 @@ target/
 /data/
 *.mv.db
 *.trace.db
+
+# Local environment / secrets (see .env.example)
+.env

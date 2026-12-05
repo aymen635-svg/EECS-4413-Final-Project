@@ -1,0 +1,15 @@
+# Keep the build context small and keep local/secret files out of images
+target/
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+.env.*
+cookies.txt
+docs/
+data/
+*.mv.db
+*.trace.db

@@ -1,0 +1,48 @@
+# Production overrides for the cloud VM. Use together with the base file:
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+#
+# Differences from local:
+#  - Caddy is the only public entry point (ports 80/443) and gets a free HTTPS
+#    certificate from Let's Encrypt for $DOMAIN automatically.
+#  - The app, database and broker are NOT published on the VM's network; they are only
+#    reachable from inside the Docker network.
+#  - Session cookies are marked Secure (sent over HTTPS only).
+
+services:
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env (e.g. 140-238-1-2.sslip.io)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data      # certificates, so they survive redeploys
+      - caddy-config:/config
+    restart: unless-stopped
+
+  app:
+    ports: !reset []
+    environment:
+      # HTTPS is terminated by Caddy; trust its X-Forwarded-* headers
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      # The VM has plenty of RAM, but cap the JVM so one service can't starve the others
+      JAVA_OPTS: "-Xmx1g -XX:+ExitOnOutOfMemoryError"
+
+  db:
+    ports: !reset []
+
+  broker:
+    ports: !reset []
+
+volumes:
+  caddy-data:
+  caddy-config:
