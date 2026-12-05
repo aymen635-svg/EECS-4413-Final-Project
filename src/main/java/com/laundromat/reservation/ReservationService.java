@@ -1,3 +1,4 @@
+
 package com.laundromat.reservation;
 
 import com.laundromat.model.Machine;
@@ -14,6 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.laundromat.event.ReservationCreatedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+
 import java.util.List;
 
 @Service
@@ -24,6 +28,9 @@ public class ReservationService {
     private final UserRepository users;
     private final PaymentService paymentService;
 
+    // Event publisher
+    private final ApplicationEventPublisher events;
+
     private static final List<String> BLOCKING =
             List.of("PENDING_PAYMENT", "CONFIRMED");
 
@@ -31,12 +38,14 @@ public class ReservationService {
             ReservationRepository reservations,
             MachineRepository machines,
             UserRepository users,
-            PaymentService paymentService
+            PaymentService paymentService,
+            ApplicationEventPublisher events
     ) {
         this.reservations = reservations;
         this.machines = machines;
         this.users = users;
         this.paymentService = paymentService;
+        this.events = events;
     }
 
     // Create a reservation
@@ -96,8 +105,8 @@ public class ReservationService {
                         )
                 );
 
-        // Save reservation using shared model
-        return reservations.save(
+        // Save reservation
+        Reservation saved = reservations.save(
                 new Reservation(
                         user,
                         machine,
@@ -105,6 +114,20 @@ public class ReservationService {
                         request.endTime()
                 )
         );
+
+        // Publish reservation-created event
+        events.publishEvent(
+                new ReservationCreatedEvent(
+                        saved.getId(),
+                        user.getId(),
+                        machine.getId(),
+                        machine.getMachineNumber(),
+                        saved.getStartTime(),
+                        saved.getEndTime()
+                )
+        );
+
+        return saved;
     }
 
     // Retrieve reservations belonging to logged-in customer
