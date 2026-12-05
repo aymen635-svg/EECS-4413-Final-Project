@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: laundromat
+      POSTGRES_USER: laundromat_app
+      POSTGRES_PASSWORD: laundromat_dev_pw
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/laundromat
+      SPRING_DATASOURCE_USERNAME: laundromat_app
+      SPRING_DATASOURCE_PASSWORD: laundromat_dev_pw
+    depends_on:
+      - db
+
+volumes:
+  pgdata:
