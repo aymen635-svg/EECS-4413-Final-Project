@@ -52,7 +52,7 @@ public class MachineController {
     @PatchMapping("/{id}/status")
     public Machine changeStatus(
             @PathVariable Long id,
-            @Valid @RequestBody MachineRequest request
+            @Valid @RequestBody MachineStatusRequest request
     ) {
         return service.changeStatus(id, request.status());
     }
