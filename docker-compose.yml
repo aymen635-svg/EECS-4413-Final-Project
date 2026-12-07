@@ -121,6 +121,9 @@ services:
       EVENTS_BROKER: rabbit
       NOTIFICATION_URL: http://notification-service:8081
       NOTIFICATION_TOKEN: ${NOTIFICATION_TOKEN:?Set NOTIFICATION_TOKEN in .env}
+      # Reservation times are local wall-clock times (no time zone), so the JVM must run in
+      # the laundromat's zone; containers default to UTC, which shifted "now" by 5 hours
+      TZ: ${TZ:-America/Toronto}
     ports:
       - "${APP_PORT:-8080}:8080"
     restart: unless-stopped
