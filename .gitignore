@@ -14,4 +14,9 @@ target/
 
 # Notification service local H2 files / HTTP cookie dumps
 data/
-cookies.txt
+cookies.txtcookies2.txt
+
+# Local testing credentials and sessions
+admin.txt
+cus.txt
+cookies2.txt
