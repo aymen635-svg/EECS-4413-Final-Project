@@ -14,6 +14,14 @@ if [ ! -f .env ]; then
 fi
 domain=$(grep -E '^DOMAIN=' .env | cut -d= -f2-)
 
+# Secrets added after the VM was set up: generate any that are missing
+for key in NOTIFICATION_TOKEN; do
+    if ! grep -qE "^${key}=" .env; then
+        echo "${key}=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)" >> .env
+        echo "==> Added missing ${key} to .env"
+    fi
+done
+
 echo "==> Updating code ($branch)"
 git fetch --quiet origin
 git checkout --quiet "$branch"

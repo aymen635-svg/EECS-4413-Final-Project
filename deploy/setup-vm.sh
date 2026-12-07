@@ -41,6 +41,7 @@ ADMIN_EMAIL=admin@laundromat.com
 ADMIN_PASSWORD=$(random)
 RABBITMQ_USER=laundromat
 RABBITMQ_PASSWORD=$(random)
+NOTIFICATION_TOKEN=$(random)
 EOF
     chmod 600 .env
     echo "    Created .env (admin password is in it: grep ADMIN_PASSWORD .env)"

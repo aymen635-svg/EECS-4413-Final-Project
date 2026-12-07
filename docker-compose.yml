@@ -29,9 +29,10 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # Applies database/constraints-postgresql.sql (overlap exclusion constraint, checks,
-  # unique successful payment). Hibernate creates the tables when the app first starts,
-  # so this waits for them, applies the script once, and exits. The script is idempotent.
+  # Applies the SQL scripts in database/ (overlap exclusion constraint, checks, unique
+  # successful payment, machine status list, maintenance rules). Hibernate creates the
+  # tables when the app first starts, so this waits for them, applies the scripts in
+  # order, and exits. Every script is safe to re-run.
   db-init:
     image: postgres:16-alpine
     depends_on:
@@ -43,16 +44,21 @@ services:
       PGUSER: ${DB_USER:-laundromat_app}
       PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
-      - ./database/constraints-postgresql.sql:/constraints.sql:ro
+      - ./database:/sql:ro
     entrypoint:
       - sh
       - -c
       - |
-        until [ "$$(psql -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('users','machines','reservations','payments')")" = "4" ]; do
+        until [ "$$(psql -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('users','machines','reservations','payments','maintenance_records')")" = "5" ]; do
           echo "db-init: waiting for the app to create the tables..."
           sleep 3
         done
-        psql -v ON_ERROR_STOP=1 -f /constraints.sql && echo "db-init: constraints applied"
+        # constraints-postgresql.sql first; machine-constraints.sql then replaces the
+        # machine status check on databases created before CYCLE_COMPLETE existed
+        for f in constraints-postgresql.sql machine-constraints.sql maintenance-constraints.sql; do
+          psql -q -v ON_ERROR_STOP=1 -f "/sql/$$f" || exit 1
+          echo "db-init: applied $$f"
+        done
     restart: "no"
 
   # Message broker for event-driven features.

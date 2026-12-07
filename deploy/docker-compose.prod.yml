@@ -37,6 +37,10 @@ services:
       # The VM has plenty of RAM, but cap the JVM so one service can't starve the others
       JAVA_OPTS: "-Xmx1g -XX:+ExitOnOutOfMemoryError"
 
+  notification-service:
+    environment:
+      JAVA_OPTS: "-Xmx384m -XX:+ExitOnOutOfMemoryError"
+
   db:
     ports: !reset []
 
