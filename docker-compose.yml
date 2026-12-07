@@ -81,7 +81,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  
+
   notification-service:
     build: ./notification-service
     image: smart-laundromat-notifications
@@ -113,6 +113,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@laundromat.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Spring Boot picks these up once the AMQP starter is added
       SPRING_RABBITMQ_HOST: broker
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-laundromat}
