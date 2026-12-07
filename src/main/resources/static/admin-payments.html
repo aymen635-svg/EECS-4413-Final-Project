@@ -35,6 +35,7 @@
     </div>
 
     <p id="totals" class="muted"></p>
+    <p id="message" class="notice" hidden></p>
     <p id="error" class="notice error" hidden></p>
 
     <div class="table-wrap">
@@ -42,7 +43,7 @@
             <thead>
             <tr>
                 <th>#</th><th>Customer</th><th>Reservation</th><th>Machine</th><th>Amount</th>
-                <th>Status</th><th>Transaction</th><th>Date</th><th>Note</th>
+                <th>Status</th><th>Transaction</th><th>Date</th><th>Note</th><th></th>
             </tr>
             </thead>
             <tbody id="payments"></tbody>
@@ -53,6 +54,31 @@
 <script src="/js/api.js"></script>
 <script src="/js/nav.js"></script>
 <script>
+    function showMessage(id, text) {
+        const el = document.querySelector(id);
+        el.textContent = text;
+        el.hidden = !text;
+    }
+
+    // Refunding = cancelling the paid reservation; the backend marks the payment REFUNDED
+    // and frees the time slot. Admins may cancel any customer's reservation.
+    async function refund(p, button) {
+        if (!confirm("Refund " + formatMoney(p.amount, p.currency) + " to " + p.customerEmail +
+                " and cancel reservation #" + p.reservationId + " on " + p.machineNumber + "?")) return;
+        button.disabled = true;
+        showMessage("#message", "");
+        showMessage("#error", "");
+        try {
+            await api("/api/reservations/" + p.reservationId + "/cancel", { method: "PATCH" });
+            showMessage("#message", "Refunded payment #" + p.id + " (" + formatMoney(p.amount, p.currency) +
+                ") and cancelled reservation #" + p.reservationId + ".");
+            await loadPayments();
+        } catch (err) {
+            showMessage("#error", err.message);
+            button.disabled = false;
+        }
+    }
+
     async function loadPayments() {
         const status = document.querySelector("#status").value;
         const error = document.querySelector("#error");
@@ -82,6 +108,15 @@
                 if (value instanceof Node) cell.appendChild(value); else cell.textContent = value;
                 row.appendChild(cell);
             }
+            const actions = document.createElement("td");
+            if (p.paymentStatus === "SUCCEEDED" && p.reservationStatus === "CONFIRMED") {
+                const button = document.createElement("button");
+                button.className = "btn small danger";
+                button.textContent = "Cancel & refund";
+                button.addEventListener("click", () => refund(p, button));
+                actions.appendChild(button);
+            }
+            row.appendChild(actions);
             body.appendChild(row);
         }
         document.querySelector("#totals").textContent =
