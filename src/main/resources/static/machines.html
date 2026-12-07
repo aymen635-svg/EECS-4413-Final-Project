@@ -22,6 +22,17 @@
 <main>
     <h1>Browse machines</h1>
 
+    <form id="aiSearchForm" class="form">
+        <label>Search with plain English
+            <input id="aiQuery" placeholder="e.g. available washer" autocomplete="off">
+        </label>
+        <div>
+            <button type="submit" class="btn">Search</button>
+            <button type="button" id="clearSearch" class="btn secondary">Clear</button>
+        </div>
+    </form>
+    <p class="muted">Try: "washer", "dryer", "available washer", "available dryer".</p>
+
     <div class="filters">
         <label>Type
             <select id="filterType">
@@ -49,16 +60,18 @@
 <script src="/js/api.js"></script>
 <script>
     let allMachines = [];
+    let searchResults = null;
 
     function statusClass(status) {
-        return status.toLowerCase().replace(/_/g, "_");
+        return status.toLowerCase();
     }
 
     function renderMachines() {
+        const source = searchResults ?? allMachines;
         const type = document.querySelector("#filterType").value;
         const status = document.querySelector("#filterStatus").value;
 
-        const filtered = allMachines.filter(m =>
+        const filtered = source.filter(m =>
             (!type || m.machineType === type) &&
             (!status || m.status === status)
         );
@@ -77,7 +90,7 @@
             const card = document.createElement("div");
             card.className = "card";
 
-            const canReserve = m.status === "AVAILABLE";
+            const canReserve = m.status === "AVAILABLE" && m.active;
 
             card.innerHTML = `
                 <h3>${m.machineNumber}</h3>
@@ -92,6 +105,35 @@
             grid.appendChild(card);
         });
     }
+
+    document.querySelector("#aiSearchForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        document.querySelector("#error").textContent = "";
+
+        const query = document.querySelector("#aiQuery").value.trim();
+
+        if (!query) {
+            searchResults = null;
+            renderMachines();
+            return;
+        }
+
+        try {
+            searchResults = await api("/api/ai/search", {
+                method: "POST",
+                body: JSON.stringify({ query })
+            });
+            renderMachines();
+        } catch (err) {
+            document.querySelector("#error").textContent = err.message || "Search failed.";
+        }
+    });
+
+    document.querySelector("#clearSearch").addEventListener("click", () => {
+        document.querySelector("#aiQuery").value = "";
+        searchResults = null;
+        renderMachines();
+    });
 
     (async () => {
         const user = await requireUser();

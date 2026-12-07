@@ -12,6 +12,35 @@ Using PostgreSQL for persistent storage, so data is saved even after restarting 
 
 Database setup instructions are in database/README.md . Make sure the database is configured before running the application.
 
+## Running with Docker (recommended)
+
+Runs the whole stack (app, PostgreSQL, RabbitMQ) with no local database setup:
+
+    cp .env.example .env        # then change the passwords in .env
+    docker compose up --build
+
+- App: http://localhost:8080 (change `APP_PORT` in `.env` if 8080 is taken)
+- Admin login: `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`
+- RabbitMQ admin UI: http://localhost:15672
+- PostgreSQL for pgAdmin/psql or running the app from an IDE: `localhost:5433` (set `DB_PORT=5433`)
+
+The `db-init` service applies `database/constraints-postgresql.sql` automatically once the app has
+created the tables, then exits. Data is kept in Docker volumes across `docker compose down`/`up`;
+`docker compose down -v` wipes it.
+
+Configuration comes from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
+`DB_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`); defaults keep the local setup below working.
+
+If `mvn` fails inside the build with `PKIX path building failed`, antivirus HTTPS scanning (e.g.
+Norton Web Shield) is intercepting the connection. Turn off HTTPS scanning while building, or build
+on another network.
+
+## Cloud deployment
+
+Deployed on an Oracle Cloud Always Free VM with Docker Compose and Caddy (automatic HTTPS).
+Public address: _add the https://...sslip.io URL here after deploying_.
+Step-by-step instructions and scripts: [deploy/README.md](deploy/README.md).
+
 ## Folders
 
 Same setup as the lectures: controller, service, repository, model under src/main/java/com/laundromat. Put your stuff in those. HTML/CSS/JS goes in src/main/resources/static.
