@@ -24,6 +24,7 @@ ADD CONSTRAINT chk_machine_status CHECK (
             'AVAILABLE',
             'RESERVED',
             'IN_USE',
+            'CYCLE_COMPLETE',
             'OUT_OF_SERVICE'
         )
     );

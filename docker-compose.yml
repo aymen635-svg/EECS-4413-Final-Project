@@ -75,6 +75,22 @@ services:
       retries: 10
     restart: unless-stopped
 
+  
+  notification-service:
+    build: ./notification-service
+    image: smart-laundromat-notifications
+    depends_on:
+      broker:
+        condition: service_healthy
+    environment:
+      SPRING_RABBITMQ_HOST: broker
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-laundromat}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      NOTIFICATION_TOKEN: ${NOTIFICATION_TOKEN:?Set NOTIFICATION_TOKEN in .env}
+    volumes:
+      - notification-data:/app/data
+    restart: unless-stopped
+
   app:
     build: .
     image: smart-laundromat-app
@@ -95,6 +111,9 @@ services:
       SPRING_RABBITMQ_HOST: broker
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-laundromat}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      EVENTS_BROKER: rabbit
+      NOTIFICATION_URL: http://notification-service:8081
+      NOTIFICATION_TOKEN: ${NOTIFICATION_TOKEN:?Set NOTIFICATION_TOKEN in .env}
     ports:
       - "${APP_PORT:-8080}:8080"
     restart: unless-stopped
@@ -102,3 +121,4 @@ services:
 volumes:
   db-data:
   broker-data:
+  notification-data:

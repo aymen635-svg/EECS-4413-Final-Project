@@ -11,3 +11,7 @@ target/
 
 # Local environment / secrets (see .env.example)
 .env
+
+# Notification service local H2 files / HTTP cookie dumps
+data/
+cookies.txt

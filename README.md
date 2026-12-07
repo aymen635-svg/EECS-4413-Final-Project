@@ -35,6 +35,11 @@ If `mvn` fails inside the build with `PKIX path building failed`, antivirus HTTP
 Norton Web Shield) is intercepting the connection. Turn off HTTPS scanning while building, or build
 on another network.
 
+The notification service (`notification-service/`) is a separate
+Spring Boot app and image; it is not published to the host, and only the core app calls it using
+`NOTIFICATION_TOKEN`. Data is kept in Docker volumes across `docker compose down`/`up`;
+`docker compose down -v` wipes it.
+
 ## Cloud deployment
 
 Deployed on an Oracle Cloud Always Free VM with Docker Compose and Caddy (automatic HTTPS).
