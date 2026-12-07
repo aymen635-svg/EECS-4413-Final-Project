@@ -1,165 +1,376 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Machines - Smart Laundromat</title>
-    <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-<nav class="nav">
-    <span class="brand">Smart Laundromat</span>
-    <div id="navLinks" class="nav-links" hidden>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <nav class="nav">
+      <span class="brand">Smart Laundromat</span>
+      <div id="navLinks" class="nav-links" hidden>
         <a href="/machines.html">Machines</a>
         <a href="/my-reservations.html">My reservations</a>
         <a href="/payments.html">Payments</a>
         <a id="adminLink" href="/admin-payments.html" hidden>Admin</a>
         <span id="who" class="who"></span>
         <button id="logout" class="link-btn">Sign out</button>
-    </div>
-</nav>
+      </div>
+    </nav>
 
-<main>
-    <h1>Browse machines</h1>
+    <main>
+      <h1>Browse machines</h1>
 
-    <form id="aiSearchForm" class="form">
-        <label>Search with plain English
-            <input id="aiQuery" placeholder="e.g. available washer" autocomplete="off">
+      <form id="aiSearchForm" class="form">
+        <label
+          >Search with plain English
+          <input id="aiQuery" placeholder="e.g. available washer" autocomplete="off" />
         </label>
         <div>
-            <button type="submit" class="btn">Search</button>
-            <button type="button" id="clearSearch" class="btn secondary">Clear</button>
+          <button type="submit" class="btn">Search</button>
+          <button type="button" id="clearSearch" class="btn secondary">Clear</button>
         </div>
-    </form>
-    <p class="muted">Try: "washer", "dryer", "available washer", "available dryer".</p>
+      </form>
+      <p class="muted">Try: "washer", "dryer", "available washer", "available dryer".</p>
 
-    <div class="filters">
-        <label>Type
-            <select id="filterType">
-                <option value="">All types</option>
-                <option value="WASHER">Washer</option>
-                <option value="DRYER">Dryer</option>
-            </select>
+      <div class="filters">
+        <label
+          >Type
+          <select id="filterType">
+            <option value="">All types</option>
+            <option value="WASHER">Washer</option>
+            <option value="DRYER">Dryer</option>
+          </select>
         </label>
-        <label>Status
-            <select id="filterStatus">
-                <option value="">All statuses</option>
-                <option value="AVAILABLE">Available</option>
-                <option value="RESERVED">Reserved</option>
-                <option value="IN_USE">In use</option>
-                <option value="OUT_OF_SERVICE">Out of service</option>
-            </select>
+        <label
+          >Status
+          <select id="filterStatus">
+            <option value="">All statuses</option>
+            <option value="AVAILABLE">Available</option>
+            <option value="RESERVED">Reserved</option>
+            <option value="IN_USE">In use</option>
+            <option value="OUT_OF_SERVICE">Out of service</option>
+          </select>
         </label>
-    </div>
+      </div>
 
-    <p id="error" class="error"></p>
-    <div id="machineGrid" class="grid"></div>
-    <p id="emptyState" class="muted" hidden>No machines match those filters.</p>
-</main>
+      <p id="error" class="error"></p>
+      <div id="machineGrid" class="grid"></div>
+      <p id="emptyState" class="muted" hidden>No machines match those filters.</p>
 
-<script src="/js/api.js"></script>
-<script>
-    let allMachines = [];
-    let searchResults = null;
+      <button
+        id="assistantToggle"
+        class="assistant-toggle"
+        type="button"
+        aria-label="Open AI assistant"
+        aria-expanded="false"
+        aria-controls="aiAssistant"
+      >
+        <span class="assistant-toggle-icon">✦</span>
+        <span>Ask AI</span>
+      </button>
 
-    function statusClass(status) {
+      <aside
+        id="aiAssistant"
+        class="assistant-panel"
+        aria-label="Smart Laundromat AI Assistant"
+        aria-hidden="true"
+        inert
+      >
+        <div class="assistant-header">
+          <div class="assistant-avatar">✦</div>
+
+          <div class="assistant-heading">
+            <h2>Smart Laundromat AI</h2>
+            <p><span class="assistant-status"></span> Your laundry assistant</p>
+          </div>
+
+          <button
+            id="assistantClose"
+            class="assistant-close"
+            type="button"
+            aria-label="Close assistant"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div
+          id="assistantMessages"
+          class="assistant-messages"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+        >
+          <div class="assistant-bubble bot">
+            Hey there! 👋 I'm your laundry assistant. Need help finding a machine or making a
+            reservation?
+          </div>
+        </div>
+
+        <div id="assistantSuggestions" class="assistant-suggestions">
+          <button
+            type="button"
+            class="assistant-suggestion"
+            data-question="Which machines are available?"
+          >
+            Available machines
+          </button>
+
+          <button
+            type="button"
+            class="assistant-suggestion"
+            data-question="How do I book a washer?"
+          >
+            How to book
+          </button>
+
+          <button
+            type="button"
+            class="assistant-suggestion"
+            data-question="How do simulated payments work?"
+          >
+            Payment help
+          </button>
+        </div>
+
+        <form id="assistantForm" class="assistant-input-area">
+          <input
+            id="assistantInput"
+            type="text"
+            placeholder="Ask me anything..."
+            maxlength="500"
+            autocomplete="off"
+            aria-label="Message the AI assistant"
+            required
+          />
+
+          <button id="assistantSend" type="submit" aria-label="Send message">➤</button>
+        </form>
+
+        <p id="assistantError" class="error" role="alert"></p>
+
+        <p class="assistant-footer">Powered by AI · Responses may be inaccurate</p>
+      </aside>
+    </main>
+
+    <script src="/js/api.js"></script>
+    <script>
+      let allMachines = [];
+      let searchResults = null;
+
+      function statusClass(status) {
         return status.toLowerCase();
-    }
+      }
 
-    function renderMachines() {
+      function renderMachines() {
         const source = searchResults ?? allMachines;
-        const type = document.querySelector("#filterType").value;
-        const status = document.querySelector("#filterStatus").value;
+        const type = document.querySelector('#filterType').value;
+        const status = document.querySelector('#filterStatus').value;
 
-        const filtered = source.filter(m =>
-            (!type || m.machineType === type) &&
-            (!status || m.status === status)
+        const filtered = source.filter(
+          (m) => (!type || m.machineType === type) && (!status || m.status === status),
         );
 
-        const grid = document.querySelector("#machineGrid");
-        const empty = document.querySelector("#emptyState");
-        grid.innerHTML = "";
+        const grid = document.querySelector('#machineGrid');
+        const empty = document.querySelector('#emptyState');
+        grid.innerHTML = '';
 
         if (filtered.length === 0) {
-            empty.hidden = false;
-            return;
+          empty.hidden = false;
+          return;
         }
         empty.hidden = true;
 
-        filtered.forEach(m => {
-            const card = document.createElement("div");
-            card.className = "card";
+        filtered.forEach((m) => {
+          const card = document.createElement('div');
+          card.className = 'card';
 
-            const canReserve = m.status === "AVAILABLE" && m.active;
+          const canReserve = m.status === 'AVAILABLE' && m.active;
 
-            card.innerHTML = `
+          card.innerHTML = `
                 <h3>${m.machineNumber}</h3>
-                <p class="muted">${m.machineType === "WASHER" ? "Washer" : "Dryer"}</p>
-                <span class="badge ${statusClass(m.status)}">${m.status.replace(/_/g, " ")}</span>
+                <p class="muted">${m.machineType === 'WASHER' ? 'Washer' : 'Dryer'}</p>
+                <span class="badge ${statusClass(m.status)}">${m.status.replace(/_/g, ' ')}</span>
                 <div class="card-actions">
-                    ${canReserve
+                    ${
+                      canReserve
                         ? `<a class="btn" href="/reserve.html?machineId=${m.id}">Reserve</a>`
-                        : `<span class="muted">Not available</span>`}
+                        : `<span class="muted">Not available</span>`
+                    }
                 </div>
             `;
-            grid.appendChild(card);
+          grid.appendChild(card);
         });
-    }
+      }
 
-    document.querySelector("#aiSearchForm").addEventListener("submit", async (event) => {
+      document.querySelector('#aiSearchForm').addEventListener('submit', async (event) => {
         event.preventDefault();
-        document.querySelector("#error").textContent = "";
+        document.querySelector('#error').textContent = '';
 
-        const query = document.querySelector("#aiQuery").value.trim();
+        const query = document.querySelector('#aiQuery').value.trim();
 
         if (!query) {
-            searchResults = null;
-            renderMachines();
-            return;
+          searchResults = null;
+          renderMachines();
+          return;
         }
 
         try {
-            searchResults = await api("/api/ai/search", {
-                method: "POST",
-                body: JSON.stringify({ query })
-            });
-            renderMachines();
+          searchResults = await api('/api/ai/search', {
+            method: 'POST',
+            body: JSON.stringify({ query }),
+          });
+          renderMachines();
         } catch (err) {
-            document.querySelector("#error").textContent = err.message || "Search failed.";
+          document.querySelector('#error').textContent = err.message || 'Search failed.';
         }
-    });
+      });
 
-    document.querySelector("#clearSearch").addEventListener("click", () => {
-        document.querySelector("#aiQuery").value = "";
+      document.querySelector('#clearSearch').addEventListener('click', () => {
+        document.querySelector('#aiQuery').value = '';
         searchResults = null;
         renderMachines();
-    });
+      });
 
-    (async () => {
+      (async () => {
         const user = await requireUser();
         if (!user) return;
 
-        document.querySelector("#navLinks").hidden = false;
-        document.querySelector("#who").textContent = user.name;
-        if (user.role === "ADMIN") {
-            document.querySelector("#adminLink").hidden = false;
+        document.querySelector('#navLinks').hidden = false;
+        document.querySelector('#who').textContent = user.name;
+        if (user.role === 'ADMIN') {
+          document.querySelector('#adminLink').hidden = false;
         }
 
         try {
-            allMachines = await api("/api/machines");
-            renderMachines();
+          allMachines = await api('/api/machines');
+          renderMachines();
         } catch (err) {
-            document.querySelector("#error").textContent = err.message;
+          document.querySelector('#error').textContent = err.message;
         }
-    })();
+      })();
 
-    document.querySelector("#filterType").addEventListener("change", renderMachines);
-    document.querySelector("#filterStatus").addEventListener("change", renderMachines);
+      document.querySelector('#filterType').addEventListener('change', renderMachines);
+      document.querySelector('#filterStatus').addEventListener('change', renderMachines);
 
-    document.querySelector("#logout").addEventListener("click", async () => {
-        try { await api("/api/auth/logout", { method: "POST" }); }
-        finally { location.href = "/login.html"; }
-    });
-</script>
-</body>
+      const assistantPanel = document.querySelector('#aiAssistant');
+      const assistantToggle = document.querySelector('#assistantToggle');
+      const assistantClose = document.querySelector('#assistantClose');
+      const assistantForm = document.querySelector('#assistantForm');
+      const assistantInput = document.querySelector('#assistantInput');
+      const assistantMessages = document.querySelector('#assistantMessages');
+      const assistantSend = document.querySelector('#assistantSend');
+      const assistantError = document.querySelector('#assistantError');
+
+      let assistantBusy = false;
+
+      function setAssistantOpen(open) {
+        assistantPanel.classList.toggle('open', open);
+        assistantPanel.setAttribute('aria-hidden', String(!open));
+        assistantPanel.inert = !open;
+        assistantToggle.setAttribute('aria-expanded', String(open));
+        assistantToggle.setAttribute(
+          'aria-label',
+          open ? 'Close AI assistant' : 'Open AI assistant',
+        );
+
+        assistantToggle.querySelector('.assistant-toggle-icon').textContent = open ? '×' : '✦';
+
+        if (open) {
+          assistantInput.focus();
+        } else {
+          assistantToggle.focus();
+        }
+      }
+
+      assistantToggle.addEventListener('click', () => {
+        setAssistantOpen(!assistantPanel.classList.contains('open'));
+      });
+
+      assistantClose.addEventListener('click', () => {
+        setAssistantOpen(false);
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && assistantPanel.classList.contains('open')) {
+          setAssistantOpen(false);
+        }
+      });
+
+      function addAssistantMessage(sender, message) {
+        const bubble = document.createElement('div');
+
+        bubble.className = 'assistant-bubble ' + (sender === 'You' ? 'user' : 'bot');
+
+        bubble.textContent = message;
+
+        assistantMessages.appendChild(bubble);
+        assistantMessages.scrollTop = assistantMessages.scrollHeight;
+
+        return bubble;
+      }
+
+      async function sendAssistantQuestion(question) {
+        if (!question || assistantBusy) return;
+
+        assistantBusy = true;
+        assistantError.textContent = '';
+        assistantInput.value = '';
+
+        addAssistantMessage('You', question);
+
+        assistantSend.disabled = true;
+        assistantSend.textContent = '…';
+
+        const typing = addAssistantMessage('Assistant', 'Assistant is thinking...');
+        typing.classList.add('typing');
+
+        try {
+          const response = await api('/api/ai/chat', {
+            method: 'POST',
+            body: JSON.stringify({ message: question }),
+          });
+
+          typing.remove();
+
+          addAssistantMessage(
+            'Assistant',
+            response.reply || "Sorry, I couldn't generate a response.",
+          );
+        } catch (error) {
+          typing.remove();
+
+          assistantError.textContent = error.message || 'Unable to contact the assistant.';
+
+          addAssistantMessage('Assistant', 'Sorry, something went wrong. Please try again.');
+        } finally {
+          assistantBusy = false;
+          assistantSend.disabled = false;
+          assistantSend.textContent = '➤';
+          assistantInput.focus();
+        }
+      }
+
+      assistantForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        sendAssistantQuestion(assistantInput.value.trim());
+      });
+
+      document.querySelectorAll('.assistant-suggestion').forEach((button) => {
+        button.addEventListener('click', () => {
+          sendAssistantQuestion(button.dataset.question);
+        });
+      });
+
+      document.querySelector('#logout').addEventListener('click', async () => {
+        try {
+          await api('/api/auth/logout', { method: 'POST' });
+        } finally {
+          location.href = '/login.html';
+        }
+      });
+    </script>
+  </body>
 </html>
