@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin: Analytics - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-machines.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
+
+<main>
+    <h1>Admin: Analytics</h1>
+
+    <p class="muted">
+        <a href="/admin-machines.html">Machines</a> ·
+        <a href="/admin-simulation.html">Simulation</a> ·
+        <a href="/admin-analytics.html">Analytics</a> ·
+        <a href="/admin-payments.html">Payments</a>
+    </p>
+
+    <p id="error" class="notice error" hidden></p>
+    <p id="generated" class="muted"></p>
+
+    <h2>Overview</h2>
+    <div id="cards" class="grid" style="margin-bottom: 24px;">
+        <div class="card"><h3>Total machines</h3><p id="mTotal" class="amount">-</p></div>
+        <div class="card"><h3>Active machines</h3><p id="mActive" class="amount">-</p></div>
+        <div class="card"><h3>Total reservations</h3><p id="rTotal" class="amount">-</p></div>
+        <div class="card"><h3>Total payments</h3><p id="pTotal" class="amount">-</p></div>
+        <div class="card"><h3>Net revenue</h3><p id="revNet" class="amount">-</p></div>
+        <div class="card"><h3>Refunded</h3><p id="revRefunded" class="amount">-</p></div>
+    </div>
+
+    <h2>Machines by status</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Status</th><th>Count</th></tr></thead>
+            <tbody id="mByStatus"></tbody>
+        </table>
+    </div>
+
+    <h2>Machines by type</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Type</th><th>Count</th></tr></thead>
+            <tbody id="mByType"></tbody>
+        </table>
+    </div>
+
+    <h2>Reservations by status</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Status</th><th>Count</th></tr></thead>
+            <tbody id="rByStatus"></tbody>
+        </table>
+    </div>
+
+    <h2>Payments by status</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Status</th><th>Count</th></tr></thead>
+            <tbody id="pByStatus"></tbody>
+        </table>
+    </div>
+
+    <h2>Revenue</h2>
+    <div class="panel">
+        <dl class="summary">
+            <dt>Gross (succeeded + refunded)</dt><dd id="revGross">-</dd>
+            <dt>Refunded</dt><dd id="revRefundedRow">-</dd>
+            <dt>Net (kept)</dt><dd id="revNetRow" class="amount">-</dd>
+        </dl>
+    </div>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
+<script>
+    function showError(message) {
+        const error = document.querySelector("#error");
+        error.textContent = message || "";
+        error.hidden = !message;
+    }
+
+    function fillMapTable(tbodyId, map) {
+        const body = document.querySelector(tbodyId);
+        body.replaceChildren();
+        const entries = Object.entries(map || {}).sort((a, b) => b[1] - a[1]);
+        if (entries.length === 0) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 2;
+            cell.className = "muted";
+            cell.textContent = "No data.";
+            row.appendChild(cell);
+            body.appendChild(row);
+            return;
+        }
+        for (const [key, value] of entries) {
+            const row = document.createElement("tr");
+            const keyCell = document.createElement("td");
+            keyCell.textContent = key.replace(/_/g, " ");
+            row.appendChild(keyCell);
+            const valCell = document.createElement("td");
+            valCell.textContent = value;
+            row.appendChild(valCell);
+            body.appendChild(row);
+        }
+    }
+
+    async function load() {
+        showError("");
+        let s;
+        try {
+            s = await api("/api/admin/analytics/summary");
+        } catch (err) {
+            showError(err.message);
+            return;
+        }
+
+        document.querySelector("#generated").textContent =
+            "Generated " + formatDateTime(s.generatedAt);
+
+        document.querySelector("#mTotal").textContent = s.machines.total;
+        document.querySelector("#mActive").textContent = s.machines.active;
+        document.querySelector("#rTotal").textContent = s.reservations.total;
+        document.querySelector("#pTotal").textContent = s.payments.total;
+
+        document.querySelector("#revGross").textContent =
+            formatMoney(s.revenue.gross, s.currency);
+        document.querySelector("#revRefunded").textContent =
+            formatMoney(s.revenue.refunded, s.currency);
+        document.querySelector("#revRefundedRow").textContent =
+            formatMoney(s.revenue.refunded, s.currency);
+        document.querySelector("#revNet").textContent =
+            formatMoney(s.revenue.net, s.currency);
+        document.querySelector("#revNetRow").textContent =
+            formatMoney(s.revenue.net, s.currency);
+
+        fillMapTable("#mByStatus", s.machines.byStatus);
+        fillMapTable("#mByType", s.machines.byType);
+        fillMapTable("#rByStatus", s.reservations.byStatus);
+        fillMapTable("#pByStatus", s.payments.byStatus);
+    }
+
+    (async () => {
+        const user = await setupNav();
+        if (!user) return;
+        if (user.role !== "ADMIN") {
+            showError("Admins only.");
+            return;
+        }
+        await load();
+    })();
+</script>
+</body>
+</html>

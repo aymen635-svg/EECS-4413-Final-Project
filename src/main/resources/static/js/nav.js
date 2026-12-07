@@ -8,7 +8,11 @@ async function setupNav() {
   document.querySelector("#navLinks").hidden = false;
   document.querySelector("#who").textContent = user.name;
   if (user.role === "ADMIN") {
-    document.querySelector("#adminLink").hidden = false;
+    const adminLink = document.querySelector("#adminLink");
+    adminLink.hidden = false;
+    adminLink.textContent = "Admin";
+    adminLink.href = "/admin-machines.html";
+    adminLink.title = "Machines · Simulation · Analytics · Payments";
   }
 
   document.querySelector("#logout").addEventListener("click", async () => {

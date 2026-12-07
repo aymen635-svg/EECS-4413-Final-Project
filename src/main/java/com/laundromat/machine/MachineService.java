@@ -24,6 +24,11 @@ public class MachineService {
         return repository.findByActiveTrue();
     }
 
+    // Get all machines (active and inactive) — admin UI
+    public List<Machine> listAll() {
+        return repository.findAll();
+    }
+
     // Get machine by ID
     public Machine get(Long id) {
         return repository.findById(id)
@@ -80,9 +85,14 @@ public class MachineService {
         return machine;
     }
 
-   /*  // Change machine status
+    // Change machine status
     @Transactional
     public Machine changeStatus(Long id, String status) {
+
+        if (!MachineStatus.isValid(status)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Status must be one of AVAILABLE, RESERVED, IN_USE, CYCLE_COMPLETE, OUT_OF_SERVICE");
+        }
 
         Machine machine = get(id);
 
@@ -90,22 +100,7 @@ public class MachineService {
 
         return machine;
     }
-  */
-      // Change machine status
-      @Transactional
-      public Machine changeStatus(Long id, String status) {
-  
-          if (!MachineStatus.isValid(status)) {
-              throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                      "Status must be one of AVAILABLE, RESERVED, IN_USE, CYCLE_COMPLETE, OUT_OF_SERVICE");
-          }
-  
-          Machine machine = get(id);
-  
-          machine.setStatus(status.toUpperCase());
-  
-          return machine;
-      }
+
     // Deactivate machine
     @Transactional
     public void deactivate(Long id) {

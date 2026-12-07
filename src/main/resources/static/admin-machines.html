@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin: Machines - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-machines.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
+
+<main>
+    <h1>Admin: Machines</h1>
+
+    <p class="muted">
+        <a href="/admin-machines.html">Machines</a> ·
+        <a href="/admin-simulation.html">Simulation</a> ·
+        <a href="/admin-analytics.html">Analytics</a> ·
+        <a href="/admin-payments.html">Payments</a>
+    </p>
+
+    <p id="message" class="notice" hidden></p>
+    <p id="error" class="notice error" hidden></p>
+
+    <div class="panel">
+        <h2>Add machine</h2>
+        <form id="addForm" class="form">
+            <label>Number
+                <input id="addNumber" required maxlength="30" placeholder="e.g. W005">
+            </label>
+            <label>Type
+                <select id="addType">
+                    <option value="WASHER">Washer</option>
+                    <option value="DRYER">Dryer</option>
+                </select>
+            </label>
+            <label>Status
+                <select id="addStatus">
+                    <option value="AVAILABLE" selected>Available</option>
+                    <option value="RESERVED">Reserved</option>
+                    <option value="IN_USE">In use</option>
+                    <option value="CYCLE_COMPLETE">Cycle complete</option>
+                    <option value="OUT_OF_SERVICE">Out of service</option>
+                </select>
+            </label>
+            <label>Active
+                <select id="addActive">
+                    <option value="true" selected>Yes</option>
+                    <option value="false">No</option>
+                </select>
+            </label>
+            <button type="submit" class="btn">Add</button>
+        </form>
+    </div>
+
+    <div class="filters">
+        <label>Show
+            <select id="showFilter">
+                <option value="all" selected>All machines</option>
+                <option value="active">Active only</option>
+                <option value="inactive">Inactive only</option>
+            </select>
+        </label>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>#</th><th>Number</th><th>Type</th><th>Status</th><th>Active</th><th></th>
+            </tr>
+            </thead>
+            <tbody id="machines"></tbody>
+        </table>
+    </div>
+    <p id="empty" class="muted" hidden>No machines.</p>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
+<script>
+    const STATUS_OPTIONS = ["AVAILABLE", "RESERVED", "IN_USE", "CYCLE_COMPLETE", "OUT_OF_SERVICE"];
+    let allMachines = [];
+
+    function showMessage(id, text) {
+        const el = document.querySelector(id);
+        el.textContent = text;
+        el.hidden = !text;
+    }
+
+    async function loadMachines() {
+        showMessage("#error", "");
+        try {
+            const machines = await api("/api/machines/all");
+            allMachines = machines.sort((a, b) => a.machineNumber.localeCompare(b.machineNumber));
+            renderMachines();
+        } catch (err) {
+            showMessage("#error", err.message);
+        }
+    }
+
+    function renderMachines() {
+        const mode = document.querySelector("#showFilter").value;
+        const rows = allMachines.filter(m =>
+            mode === "all" ? true :
+            mode === "active" ? m.active === true :
+            m.active === false
+        );
+
+        const body = document.querySelector("#machines");
+        body.replaceChildren();
+        document.querySelector("#empty").hidden = rows.length > 0;
+
+        for (const m of rows) {
+            const row = document.createElement("tr");
+
+            const idCell = document.createElement("td");
+            idCell.textContent = m.id;
+            row.appendChild(idCell);
+
+            const numCell = document.createElement("td");
+            numCell.textContent = m.machineNumber;
+            row.appendChild(numCell);
+
+            const typeCell = document.createElement("td");
+            typeCell.textContent = m.machineType === "WASHER" ? "Washer" : "Dryer";
+            row.appendChild(typeCell);
+
+            const statusCell = document.createElement("td");
+            const select = document.createElement("select");
+            for (const s of STATUS_OPTIONS) {
+                const opt = document.createElement("option");
+                opt.value = s;
+                opt.textContent = s.replace(/_/g, " ");
+                if (s === m.status) opt.selected = true;
+                select.appendChild(opt);
+            }
+            select.addEventListener("change", () => changeStatus(m, select.value, select));
+            statusCell.appendChild(select);
+            row.appendChild(statusCell);
+
+            const activeCell = document.createElement("td");
+            activeCell.textContent = m.active ? "Yes" : "No";
+            row.appendChild(activeCell);
+
+            const actions = document.createElement("td");
+            actions.className = "actions";
+
+            const toggleBtn = document.createElement("button");
+            toggleBtn.className = "btn small " + (m.active ? "danger" : "secondary");
+            toggleBtn.textContent = m.active ? "Deactivate" : "Reactivate";
+            toggleBtn.addEventListener("click", () => toggleActive(m, toggleBtn));
+            actions.appendChild(toggleBtn);
+
+            row.appendChild(actions);
+            body.appendChild(row);
+        }
+    }
+
+    async function changeStatus(machine, newStatus, select) {
+        showMessage("#message", "");
+        showMessage("#error", "");
+        select.disabled = true;
+        try {
+            const updated = await api("/api/machines/" + machine.id + "/status", {
+                method: "PATCH",
+                body: JSON.stringify({ status: newStatus })
+            });
+            machine.status = updated.status;
+            showMessage("#message",
+                "Machine " + machine.machineNumber + " is now " +
+                updated.status.replace(/_/g, " ") + ".");
+        } catch (err) {
+            showMessage("#error", err.message);
+            select.value = machine.status;
+        } finally {
+            select.disabled = false;
+        }
+    }
+
+    async function toggleActive(machine, button) {
+        showMessage("#message", "");
+        showMessage("#error", "");
+        button.disabled = true;
+        try {
+            if (machine.active) {
+                await api("/api/machines/" + machine.id, { method: "DELETE" });
+                machine.active = false;
+                showMessage("#message", "Machine " + machine.machineNumber + " deactivated.");
+            } else {
+                const body = {
+                    machineNumber: machine.machineNumber,
+                    machineType: machine.machineType,
+                    status: machine.status,
+                    isActive: true
+                };
+                const updated = await api("/api/machines/" + machine.id, {
+                    method: "PUT",
+                    body: JSON.stringify(body)
+                });
+                machine.active = updated.active;
+                machine.status = updated.status;
+                showMessage("#message", "Machine " + machine.machineNumber + " reactivated.");
+            }
+            await loadMachines();
+        } catch (err) {
+            showMessage("#error", err.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    document.querySelector("#addForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        showMessage("#message", "");
+        showMessage("#error", "");
+
+        const payload = {
+            machineNumber: document.querySelector("#addNumber").value.trim(),
+            machineType: document.querySelector("#addType").value,
+            status: document.querySelector("#addStatus").value,
+            isActive: document.querySelector("#addActive").value === "true"
+        };
+
+        try {
+            const created = await api("/api/machines", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
+            showMessage("#message",
+                "Added machine " + created.machineNumber + " (id " + created.id + ").");
+            document.querySelector("#addForm").reset();
+            await loadMachines();
+        } catch (err) {
+            showMessage("#error", err.message);
+        }
+    });
+
+    document.querySelector("#showFilter").addEventListener("change", renderMachines);
+
+    (async () => {
+        const user = await setupNav();
+        if (!user) return;
+        if (user.role !== "ADMIN") {
+            showMessage("#error", "Admins only.");
+            return;
+        }
+        await loadMachines();
+    })();
+</script>
+</body>
+</html>

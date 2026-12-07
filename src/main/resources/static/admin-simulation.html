@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin: Simulation - Smart Laundromat</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav class="nav">
+    <span class="brand">Smart Laundromat</span>
+    <div id="navLinks" class="nav-links" hidden>
+        <a href="/machines.html">Machines</a>
+        <a href="/my-reservations.html">My reservations</a>
+        <a href="/payments.html">Payments</a>
+        <a id="adminLink" href="/admin-machines.html" hidden>Admin</a>
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">Sign out</button>
+    </div>
+</nav>
+
+<main>
+    <h1>Admin: Simulation</h1>
+
+    <p class="muted">
+        <a href="/admin-machines.html">Machines</a> ·
+        <a href="/admin-simulation.html">Simulation</a> ·
+        <a href="/admin-analytics.html">Analytics</a> ·
+        <a href="/admin-payments.html">Payments</a>
+    </p>
+
+    <p id="message" class="notice" hidden></p>
+    <p id="error" class="notice error" hidden></p>
+
+    <div class="panel">
+        <h2>Run one simulation tick now</h2>
+        <p class="muted">
+            The scheduler also runs automatically every 10 seconds. Use this button to advance
+            time immediately for a demo.
+        </p>
+        <button id="tickButton" class="btn">Run tick</button>
+    </div>
+
+    <h2>Live machine statuses</h2>
+    <p class="muted">
+        Auto-refreshes every 5 seconds. To watch a reservation drive a state change, book a
+        machine whose start time is within 5 minutes, then click <em>Run tick</em>.
+    </p>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>#</th><th>Number</th><th>Type</th><th>Status</th><th>Active</th><th></th>
+            </tr>
+            </thead>
+            <tbody id="machines"></tbody>
+        </table>
+    </div>
+    <p id="empty" class="muted" hidden>No machines.</p>
+</main>
+
+<script src="/js/api.js"></script>
+<script src="/js/nav.js"></script>
+<script>
+    function showMessage(id, text) {
+        const el = document.querySelector(id);
+        el.textContent = text;
+        el.hidden = !text;
+    }
+
+    async function loadMachines() {
+        try {
+            const machines = await api("/api/machines");
+            machines.sort((a, b) => a.machineNumber.localeCompare(b.machineNumber));
+
+            const body = document.querySelector("#machines");
+            body.replaceChildren();
+            document.querySelector("#empty").hidden = machines.length > 0;
+
+            for (const m of machines) {
+                const row = document.createElement("tr");
+
+                const idCell = document.createElement("td");
+                idCell.textContent = m.id;
+                row.appendChild(idCell);
+
+                const numCell = document.createElement("td");
+                numCell.textContent = m.machineNumber;
+                row.appendChild(numCell);
+
+                const typeCell = document.createElement("td");
+                typeCell.textContent = m.machineType === "WASHER" ? "Washer" : "Dryer";
+                row.appendChild(typeCell);
+
+                const statusCell = document.createElement("td");
+                statusCell.appendChild(statusBadge(m.status));
+                row.appendChild(statusCell);
+
+                const activeCell = document.createElement("td");
+                activeCell.textContent = m.active ? "Yes" : "No";
+                row.appendChild(activeCell);
+
+                const actions = document.createElement("td");
+                actions.className = "actions";
+                const failBtn = document.createElement("button");
+                failBtn.className = "btn small danger";
+                failBtn.textContent = "Simulate failure";
+                failBtn.disabled = m.status === "OUT_OF_SERVICE";
+                failBtn.addEventListener("click", () => fail(m, failBtn));
+                actions.appendChild(failBtn);
+                row.appendChild(actions);
+
+                body.appendChild(row);
+            }
+        } catch (err) {
+            showMessage("#error", err.message);
+        }
+    }
+
+    async function fail(machine, button) {
+        if (!confirm("Force a failure on " + machine.machineNumber +
+                "? Any running reservation will be cancelled and refunded.")) return;
+        button.disabled = true;
+        showMessage("#message", "");
+        showMessage("#error", "");
+        try {
+            const reason = prompt("Reason for failure?", "Simulated failure (admin)");
+            if (reason === null) { button.disabled = false; return; }
+            const result = await api("/api/admin/simulation/machines/" + machine.id + "/failure", {
+                method: "POST",
+                body: JSON.stringify({ reason })
+            });
+            showMessage("#message",
+                "Machine " + machine.machineNumber + " failed: now " +
+                result.status.replace(/_/g, " ") + ".");
+            await loadMachines();
+        } catch (err) {
+            showMessage("#error", err.message);
+            button.disabled = false;
+        }
+    }
+
+    document.querySelector("#tickButton").addEventListener("click", async () => {
+        const button = document.querySelector("#tickButton");
+        button.disabled = true;
+        showMessage("#message", "");
+        showMessage("#error", "");
+        try {
+            const result = await api("/api/admin/simulation/tick", { method: "POST" });
+            showMessage("#message",
+                "Simulation tick complete. " + result.machinesProcessed +
+                " machine(s) processed.");
+            await loadMachines();
+        } catch (err) {
+            showMessage("#error", err.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    (async () => {
+        const user = await setupNav();
+        if (!user) return;
+        if (user.role !== "ADMIN") {
+            showMessage("#error", "Admins only.");
+            return;
+        }
+        await loadMachines();
+        setInterval(loadMachines, 5000);
+    })();
+</script>
+</body>
+</html>

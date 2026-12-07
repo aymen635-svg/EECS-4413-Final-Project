@@ -65,6 +65,15 @@ If you're adding endpoints:
 - logged in user: `(Long) session.getAttribute("userId")` and `(String) session.getAttribute("role")`
 - errors: `throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Machine not found");`
 
+## Admin pages (done)
+
+- `/admin-machines.html` — list every machine, add new ones, edit status inline (including `OUT_OF_SERVICE`), deactivate/reactivate. Calls `POST /api/machines`, `PUT /api/machines/{id}`, `PATCH /api/machines/{id}/status`, `DELETE /api/machines/{id}`.
+- `/admin-simulation.html` — manually trigger a simulation tick (`POST /api/admin/simulation/tick`) and force a machine failure (`POST /api/admin/simulation/machines/{id}/failure`). Live status table auto-refreshes every 5 seconds so the scheduler is visible on stage.
+- `/admin-analytics.html` — machine/reservation/payment counts, machine breakdown by status and type, and revenue (gross / refunded / net) from `GET /api/admin/analytics/summary`.
+- `/admin-payments.html` — existing admin payments page, linked from the group.
+
+All four pages are linked from the Admin nav entry and share the same top-level menu row for quick switching.
+
 ## Payments (done)
 
 - POST /api/payments (pay with a test token, e.g. `tok_visa` / `tok_chargeDeclined`)
@@ -73,6 +82,35 @@ If you're adding endpoints:
 - GET /api/admin/payments?status=
 
 Pages: payments.html?reservationId=ID, admin-payments.html. Full docs and notes for booking/notifications in docs/payments.md.
+
+## AI search (done)
+
+- POST /api/ai/search with body `{"query": "available washer"}` returns a filtered list of machines.
+- Matches `washer` and `dryer` against `machineType`, and `available` against `status`.
+- Read-only: does not create or modify reservations, payments, or machine state.
+- The search bar on `/machines.html` calls this endpoint. An empty query falls back to `GET /api/machines`.
+- See `docs/client-integration.md` for details.
+
+Example:
+
+    curl -X POST http://localhost:8080/api/ai/search \
+      -H "Content-Type: application/json" \
+      -b cookies.txt \
+      -d '{"query":"available washer"}'
+
+## Booking flow
+
+The end-to-end customer flow is:
+
+1. Sign in at `/login.html`.
+2. Browse machines at `/machines.html`. Filter by type and status, or use the plain-English search bar.
+3. Click Reserve on an available machine. You land on `/reserve.html?machineId=X`.
+4. Pick a start time and duration, then click Continue to checkout.
+5. A reservation is created with status `PENDING_PAYMENT`. You land on `/payments.html?reservationId=Y`.
+6. Pay with a test token (`tok_visa` succeeds, `tok_chargeDeclined` fails).
+7. On success, the reservation becomes `CONFIRMED` and appears under `/my-reservations.html`.
+
+Administrators see every payment at `/admin-payments.html`, and can manage machines, trigger simulations, and view analytics from the admin pages above.
 
 ## Database
 

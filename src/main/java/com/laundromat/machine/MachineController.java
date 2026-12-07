@@ -24,6 +24,12 @@ public class MachineController {
         return service.listActive();
     }
 
+    // Get all machines (active and inactive) — admin UI
+    @GetMapping("/all")
+    public List<Machine> listAll() {
+        return service.listAll();
+    }
+
     // Get machine by ID
     @GetMapping("/{id}")
     public Machine get(@PathVariable Long id) {
@@ -64,4 +70,3 @@ public class MachineController {
         service.deactivate(id);
     }
 }
-
