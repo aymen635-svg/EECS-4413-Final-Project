@@ -37,3 +37,4 @@ public class NotificationController {
         return repository.findTop50ByUserIdOrderByCreatedAtDesc(userId).stream().map(NotificationView::from).toList();
     }
 }
+

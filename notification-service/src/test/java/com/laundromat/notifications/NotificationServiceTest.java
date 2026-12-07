@@ -84,3 +84,4 @@ class NotificationServiceTest {
                 .andExpect(status().isUnauthorized());
     }
 }
+
