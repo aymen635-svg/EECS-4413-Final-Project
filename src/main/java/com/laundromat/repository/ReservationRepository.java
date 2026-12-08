@@ -31,4 +31,19 @@ public interface ReservationRepository
             @Param("machineId") Long machineId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime);
+
+    // Reservations that block a machine somewhere in [from, to), used to build time slots.
+    // Same statuses as existsOverlappingReservation, so slots match what booking accepts.
+    @Query("""
+                SELECT r FROM Reservation r
+                WHERE r.machine.id = :machineId
+                AND r.status IN ('PENDING_PAYMENT', 'CONFIRMED')
+                AND r.startTime < :to
+                AND r.endTime > :from
+                ORDER BY r.startTime
+            """)
+    List<Reservation> findBlockingReservations(
+            @Param("machineId") Long machineId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 }

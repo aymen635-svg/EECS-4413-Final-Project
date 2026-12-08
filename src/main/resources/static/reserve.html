@@ -31,20 +31,29 @@
         </dl>
 
         <form id="reserveForm" class="form">
-            <label>Start time
-                <input id="start" type="datetime-local" step="900" required>
-            </label>
-            <label>Duration
-                <select id="duration">
-                    <option value="30">30 minutes</option>
-                    <option value="45">45 minutes</option>
-                    <option value="60" selected>1 hour</option>
-                    <option value="90">1 hour 30 minutes</option>
-                    <option value="120">2 hours</option>
-                </select>
-            </label>
-            <p class="muted" id="endPreview"></p>
-            <button type="submit" id="reserveButton" class="btn">Continue to checkout</button>
+            <div class="slot-controls">
+                <label>Date
+                    <input id="date" type="date" required>
+                </label>
+                <label>Duration
+                    <select id="duration">
+                        <option value="30">30 minutes</option>
+                        <option value="45">45 minutes</option>
+                        <option value="60" selected>1 hour</option>
+                        <option value="90">1 hour 30 minutes</option>
+                        <option value="120">2 hours</option>
+                    </select>
+                </label>
+            </div>
+
+            <fieldset class="slots-fieldset">
+                <legend>Start time</legend>
+                <p class="muted" id="slotsHint">Loading available times...</p>
+                <div id="slots" class="slot-grid" role="radiogroup" aria-label="Available start times"></div>
+            </fieldset>
+
+            <p id="selection" class="selection" hidden></p>
+            <button type="submit" id="reserveButton" class="btn" disabled>Continue to checkout</button>
             <p class="muted">Your slot is held for 15 minutes while you pay. The price is shown at checkout.</p>
         </form>
     </div>
@@ -56,37 +65,94 @@
 <script src="/js/nav.js"></script>
 <script>
     const machineId = new URLSearchParams(location.search).get("machineId");
-    const startInput = document.querySelector("#start");
+    const dateInput = document.querySelector("#date");
     const durationInput = document.querySelector("#duration");
+    const MAX_DAYS_AHEAD = 14;   // matches app.booking.max-days-ahead
+    let machine;
+    let selected = null;         // { start, end } strings from the server, sent back unchanged
 
     function showError(message) {
         const error = document.querySelector("#error");
         error.textContent = message;
-        error.hidden = false;
+        error.hidden = !message;
     }
 
-    // Local "YYYY-MM-DDTHH:mm:00" (the backend uses LocalDateTime, no time zone)
-    function toLocalIso(date) {
+    // Local "YYYY-MM-DD" (the backend uses dates without a time zone)
+    function toLocalDate(date) {
         const pad = n => String(n).padStart(2, "0");
-        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
-            "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":00";
+        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
     }
 
-    // Next quarter hour at least 15 minutes from now
-    function defaultStart() {
-        const d = new Date(Date.now() + 15 * 60 * 1000);
-        d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
-        return d;
+    // "2026-12-10T14:30:00" -> "2:30 PM" (parsed as local time, which is what it is)
+    function formatTime(isoLocal) {
+        return new Date(isoLocal).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     }
 
-    function endTime() {
-        const start = new Date(startInput.value);
-        return new Date(start.getTime() + Number(durationInput.value) * 60 * 1000);
+    function formatDay(isoDate) {
+        return new Date(isoDate + "T00:00:00").toLocaleDateString([], {
+            weekday: "long", month: "long", day: "numeric"
+        });
     }
 
-    function updatePreview() {
-        document.querySelector("#endPreview").textContent =
-            startInput.value ? "Ends " + formatDateTime(endTime()) : "";
+    function selectSlot(slot, button) {
+        selected = slot;
+        for (const b of document.querySelectorAll(".slot")) b.setAttribute("aria-checked", "false");
+        button.setAttribute("aria-checked", "true");
+        const selection = document.querySelector("#selection");
+        selection.textContent = machine.machineNumber + " · " + formatDay(dateInput.value) + ", " +
+            formatTime(slot.start) + " – " + formatTime(slot.end);
+        selection.hidden = false;
+        document.querySelector("#reserveButton").disabled = false;
+    }
+
+    function clearSelection() {
+        selected = null;
+        document.querySelector("#selection").hidden = true;
+        document.querySelector("#reserveButton").disabled = true;
+    }
+
+    async function loadSlots() {
+        clearSelection();
+        showError("");
+        const grid = document.querySelector("#slots");
+        const hint = document.querySelector("#slotsHint");
+        grid.replaceChildren();
+        hint.textContent = "Loading available times...";
+        hint.hidden = false;
+
+        let result;
+        try {
+            result = await api("/api/machines/" + encodeURIComponent(machineId) + "/slots?date=" +
+                dateInput.value + "&duration=" + durationInput.value);
+        } catch (err) {
+            hint.hidden = true;
+            showError(err.message);
+            return;
+        }
+
+        const free = result.slots.filter(s => s.available).length;
+        if (free === 0) {
+            hint.textContent = "No free times on " + formatDay(dateInput.value) +
+                " for this length. Try another day or a shorter duration.";
+        } else {
+            hint.textContent = free + " start time" + (free === 1 ? "" : "s") +
+                " available. Greyed-out times are taken or already past.";
+        }
+
+        for (const slot of result.slots) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "slot";
+            button.setAttribute("role", "radio");
+            button.setAttribute("aria-checked", "false");
+            button.textContent = formatTime(slot.start);
+            button.disabled = !slot.available;
+            button.title = slot.available
+                ? formatTime(slot.start) + " – " + formatTime(slot.end)
+                : "Not available";
+            button.addEventListener("click", () => selectSlot(slot, button));
+            grid.appendChild(button);
+        }
     }
 
     (async () => {
@@ -98,7 +164,6 @@
             return;
         }
 
-        let machine;
         try {
             machine = await api("/api/machines/" + encodeURIComponent(machineId));
         } catch (err) {
@@ -117,24 +182,22 @@
             return;
         }
 
-        const start = defaultStart();
-        startInput.value = toLocalIso(start).slice(0, 16);
-        startInput.min = toLocalIso(new Date()).slice(0, 16);
-        updatePreview();
+        const today = new Date();
+        const last = new Date();
+        last.setDate(today.getDate() + MAX_DAYS_AHEAD);
+        dateInput.min = toLocalDate(today);
+        dateInput.max = toLocalDate(last);
+        dateInput.value = toLocalDate(today);
+        await loadSlots();
     })();
 
-    startInput.addEventListener("input", updatePreview);
-    durationInput.addEventListener("change", updatePreview);
+    dateInput.addEventListener("change", () => { if (dateInput.value) loadSlots(); });
+    durationInput.addEventListener("change", loadSlots);
 
     document.querySelector("#reserveForm").addEventListener("submit", async (event) => {
         event.preventDefault();
-        document.querySelector("#error").hidden = true;
-
-        const start = new Date(startInput.value);
-        if (isNaN(start) || start <= new Date()) {
-            showError("Please choose a start time in the future.");
-            return;
-        }
+        if (!selected) return;
+        showError("");
 
         const button = document.querySelector("#reserveButton");
         button.disabled = true;
@@ -144,15 +207,16 @@
                 method: "POST",
                 body: JSON.stringify({
                     machineId: Number(machineId),
-                    startTime: toLocalIso(start),
-                    endTime: toLocalIso(endTime())
+                    startTime: selected.start,
+                    endTime: selected.end
                 })
             });
             location.href = "/payments.html?reservationId=" + reservation.reservationId;
         } catch (err) {
-            showError(err.message);
-            button.disabled = false;
             button.textContent = "Continue to checkout";
+            // Most likely someone else just took the slot: refresh the grid, keep the message
+            await loadSlots();
+            showError(err.message);
         }
     });
 </script>
