@@ -1,0 +1,625 @@
+SMART LAUNDROMAT - CURL COMMANDS FOR EVERY REST ENDPOINT (WITH RESULTS)
+=======================================================================
+
+HOW TO READ THE RESULTS
+  [CAPTURED]  Real output copied from the project's own terminal run (local Docker Compose, 2026-12-07).
+  [EXPECTED]  Output worked out from the controller / DTO / service code. NOT executed yet.
+              IDs, timestamps and counts will differ on your machine.
+
+NOTES
+  - zsh users: run   setopt interactive_comments   once, or do not paste the "#" comment lines.
+  - Cookies: -c FILE saves the session cookie, -b FILE sends it. Cookies are per host,
+    so log in again if you switch between localhost and the cloud URL.
+  - Reservations are held for 15 minutes (PENDING_PAYMENT). Pay before they expire.
+  - startTime / endTime use ISO format without timezone and must be in the future.
+  - Pretty printing uses python3 -m json.tool (no jq needed).
+
+SETUP
+-----
+BASE=http://localhost:8080
+# or: BASE=https://132-145-110-90.sslip.io
+
+
+=======================================================================
+1. AUTHENTICATION
+=======================================================================
+
+--- POST /api/auth/register  (create customer) ---
+curl -i -X POST $BASE/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Test User","email":"testuser@example.com","password":"Password123!"}'
+
+[CAPTURED]
+HTTP/1.1 201
+{"id":2,"name":"Test User","email":"testuser@example.com","role":"CUSTOMER","createdAt":"2026-12-07T13:20:58.154703136"}
+
+--- Register with the wrong field names (firstName/lastName instead of name) ---
+curl -i -X POST $BASE/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"testuser@example.com","password":"Password123!","firstName":"Test","lastName":"User"}'
+
+[CAPTURED]
+HTTP/1.1 400
+{"message":"Name is required"}
+
+--- Register the same email again ---
+[EXPECTED]
+HTTP/1.1 409
+{"message":"Email is already registered"}
+
+--- POST /api/auth/login  (customer) ---
+curl -i -c cust.txt -X POST $BASE/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"testuser@example.com","password":"Password123!"}'
+
+[CAPTURED]
+HTTP/1.1 200
+Set-Cookie: JSESSIONID=0AD4A774CB9972536CCBFD95E00C0928; Path=/; HttpOnly; SameSite=Lax
+{"id":2,"name":"Test User","email":"testuser@example.com","role":"CUSTOMER","createdAt":"2026-12-07T13:21:09"}
+
+--- POST /api/auth/login  (admin) ---
+curl -i -c admin.txt -X POST $BASE/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@laundromat.com","password":"admin12345"}'
+
+[EXPECTED]
+HTTP/1.1 200
+Set-Cookie: JSESSIONID=...; Path=/; HttpOnly; SameSite=Lax
+{"id":1,"name":"<admin name>","email":"admin@laundromat.com","role":"ADMIN","createdAt":"..."}
+
+--- Wrong password ---
+curl -i -X POST $BASE/api/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"testuser@example.com","password":"wrong"}'
+
+[EXPECTED]
+HTTP/1.1 401
+{"message":"Invalid email or password"}
+
+--- 5 wrong passwords in a row locks the account for 15 minutes ---
+[EXPECTED]
+HTTP/1.1 429
+{"message":"Too many failed attempts. Try again in 15 minutes"}
+
+--- GET /api/users/me ---
+curl -s -b cust.txt $BASE/api/users/me | python3 -m json.tool
+
+[EXPECTED]
+{
+    "id": 2,
+    "name": "Test User",
+    "email": "testuser@example.com",
+    "role": "CUSTOMER",
+    "createdAt": "2026-12-07T13:20:58.154703"
+}
+
+--- POST /api/auth/logout ---
+curl -i -b cust.txt -X POST $BASE/api/auth/logout
+
+[EXPECTED]
+HTTP/1.1 204
+
+
+=======================================================================
+2. MACHINES
+=======================================================================
+
+--- GET /api/machines  (active machines, public) ---
+curl -s $BASE/api/machines | python3 -m json.tool
+
+[CAPTURED]
+[
+    {"id": 1, "machineNumber": "W001", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 2, "machineNumber": "W002", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 3, "machineNumber": "W003", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 4, "machineNumber": "W004", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 5, "machineNumber": "D001", "machineType": "DRYER",  "status": "AVAILABLE", "active": true},
+    {"id": 6, "machineNumber": "D002", "machineType": "DRYER",  "status": "AVAILABLE", "active": true},
+    {"id": 7, "machineNumber": "D003", "machineType": "DRYER",  "status": "AVAILABLE", "active": true}
+]
+(shown one machine per line to save space; the real output is indented JSON)
+
+--- GET /api/machines/all  (active + inactive) ---
+curl -s $BASE/api/machines/all | python3 -m json.tool
+
+[EXPECTED]  Same shape as above, but also includes deactivated machines ("active": false).
+
+--- GET /api/machines/{id} ---
+curl -s $BASE/api/machines/1 | python3 -m json.tool
+
+[EXPECTED]
+{
+    "id": 1,
+    "machineNumber": "W001",
+    "machineType": "WASHER",
+    "status": "AVAILABLE",
+    "active": true
+}
+
+--- Machine that does not exist ---
+curl -i $BASE/api/machines/999
+
+[EXPECTED]
+HTTP/1.1 404
+{"message":"Machine not found"}
+
+--- POST /api/machines  (admin adds a machine) ---
+curl -s -b admin.txt -X POST $BASE/api/machines \
+  -H "Content-Type: application/json" \
+  -d '{"machineNumber":"W099","machineType":"WASHER","status":"AVAILABLE","isActive":true}' | python3 -m json.tool
+
+[EXPECTED]
+HTTP/1.1 201
+{
+    "id": 8,
+    "machineNumber": "W099",
+    "machineType": "WASHER",
+    "status": "AVAILABLE",
+    "active": true
+}
+
+Allowed machineType: WASHER, DRYER
+Allowed status:      AVAILABLE, RESERVED, IN_USE, CYCLE_COMPLETE, OUT_OF_SERVICE
+
+--- Same call as a customer ---
+curl -i -b cust.txt -X POST $BASE/api/machines -H "Content-Type: application/json" \
+  -d '{"machineNumber":"W100","machineType":"WASHER","status":"AVAILABLE","isActive":true}'
+
+[EXPECTED]
+HTTP/1.1 403
+{"message":"Admins only"}
+
+--- PUT /api/machines/{id}  (admin updates a machine) ---
+curl -s -b admin.txt -X PUT $BASE/api/machines/8 \
+  -H "Content-Type: application/json" \
+  -d '{"machineNumber":"W099-B","machineType":"WASHER","status":"AVAILABLE","isActive":true}' | python3 -m json.tool
+
+[EXPECTED]
+{"id": 8, "machineNumber": "W099-B", "machineType": "WASHER", "status": "AVAILABLE", "active": true}
+
+--- PATCH /api/machines/{id}/status ---
+curl -s -b admin.txt -X PATCH $BASE/api/machines/8/status \
+  -H "Content-Type: application/json" -d '{"status":"OUT_OF_SERVICE"}' | python3 -m json.tool
+
+[EXPECTED]
+{"id": 8, "machineNumber": "W099-B", "machineType": "WASHER", "status": "OUT_OF_SERVICE", "active": true}
+
+--- DELETE /api/machines/{id}  (deactivates, does not erase) ---
+curl -i -b admin.txt -X DELETE $BASE/api/machines/8
+
+[EXPECTED]
+HTTP/1.1 204
+
+
+=======================================================================
+3. AVAILABILITY
+=======================================================================
+
+--- GET /api/machines/availability ---
+curl -s -G $BASE/api/machines/availability \
+  --data-urlencode "startTime=2026-12-10T10:00:00" \
+  --data-urlencode "endTime=2026-12-10T11:00:00" \
+  --data-urlencode "category=WASHER" | python3 -m json.tool
+
+[EXPECTED]  (all four washers, because none is booked for that slot)
+[
+    {"id": 1, "machineNumber": "W001", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 2, "machineNumber": "W002", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 3, "machineNumber": "W003", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 4, "machineNumber": "W004", "machineType": "WASHER", "status": "AVAILABLE", "active": true}
+]
+Machines that are OUT_OF_SERVICE, IN_USE, or already booked for an overlapping slot are left out.
+Leave out category to get washers and dryers.
+
+--- End before start ---
+curl -i -G $BASE/api/machines/availability \
+  --data-urlencode "startTime=2026-12-10T11:00:00" --data-urlencode "endTime=2026-12-10T10:00:00"
+
+[EXPECTED]
+HTTP/1.1 400
+{"message":"endTime must be after startTime"}
+
+
+=======================================================================
+4. RESERVATIONS
+=======================================================================
+
+START and END one day from now (macOS date syntax; on Linux use: date -u -d '+1 day' ...):
+START=$(date -u -v+1d +"%Y-%m-%dT%H:%M:%S")
+END=$(date -u -v+1d -v+1H +"%Y-%m-%dT%H:%M:%S")
+
+--- POST /api/reservations ---
+curl -i -b cust.txt -X POST $BASE/api/reservations \
+  -H "Content-Type: application/json" \
+  -d "{\"machineId\":1,\"startTime\":\"$START\",\"endTime\":\"$END\"}"
+
+[CAPTURED]
+HTTP/1.1 201
+{"reservationId":1,"userId":2,"machineId":1,"machineNumber":"W001","startTime":"2026-12-08T13:22:58","endTime":"2026-12-08T14:22:58","createdAt":"2026-12-07T13:23:06.596881334","status":"PENDING_PAYMENT"}
+
+--- Second booking for a washer used later for the declined-payment test ---
+curl -s -b cust.txt -X POST $BASE/api/reservations -H "Content-Type: application/json" \
+  -d '{"machineId":2,"startTime":"2026-12-09T10:00:00","endTime":"2026-12-09T11:00:00"}'
+
+[EXPECTED]
+{"reservationId":2,"userId":2,"machineId":2,"machineNumber":"W002","startTime":"2026-12-09T10:00:00","endTime":"2026-12-09T11:00:00","createdAt":"...","status":"PENDING_PAYMENT"}
+
+--- Overlapping slot on the same machine (double booking attempt) ---
+curl -i -b cust.txt -X POST $BASE/api/reservations -H "Content-Type: application/json" \
+  -d "{\"machineId\":1,\"startTime\":\"$START\",\"endTime\":\"$END\"}"
+
+[EXPECTED]
+HTTP/1.1 409
+{"message":"..."}   (message states the machine is already booked for that time)
+
+--- Past start time ---
+[EXPECTED]
+HTTP/1.1 400   (validation error: start time must be in the future)
+
+--- Not logged in ---
+curl -i $BASE/api/reservations
+
+[CAPTURED-STYLE, same message seen on admin routes]
+HTTP/1.1 401
+{"message":"Please sign in"}
+
+--- GET /api/reservations  (my reservations) ---
+curl -s -b cust.txt $BASE/api/reservations | python3 -m json.tool
+
+[CAPTURED]  (taken after payment, so status is CONFIRMED)
+[
+    {
+        "reservationId": 1,
+        "userId": 2,
+        "machineId": 1,
+        "machineNumber": "W001",
+        "startTime": "2026-12-08T13:22:58",
+        "endTime": "2026-12-08T14:22:58",
+        "createdAt": "2026-12-07T13:23:06.596881",
+        "status": "CONFIRMED"
+    }
+]
+
+--- GET /api/reservations/{id} ---
+curl -s -b cust.txt $BASE/api/reservations/1 | python3 -m json.tool
+
+[EXPECTED]  Same object as one entry above.
+Someone else's reservation as a customer: 403 or 404 (not yours).
+
+--- PATCH /api/reservations/{id}/cancel ---
+curl -s -b cust.txt -X PATCH $BASE/api/reservations/2/cancel | python3 -m json.tool
+
+[EXPECTED]
+{
+    "reservationId": 2,
+    "userId": 2,
+    "machineId": 2,
+    "machineNumber": "W002",
+    "startTime": "2026-12-09T10:00:00",
+    "endTime": "2026-12-09T11:00:00",
+    "createdAt": "...",
+    "status": "CANCELLED"
+}
+
+Cancelling a CONFIRMED (paid) reservation also sets its payment to REFUNDED.
+Cancelling a COMPLETED reservation: 409 {"message":"Completed reservations cannot be cancelled"}
+
+
+=======================================================================
+5. PAYMENTS
+=======================================================================
+
+--- GET /api/payments/quote ---
+curl -s -b cust.txt "$BASE/api/payments/quote?reservationId=2" | python3 -m json.tool
+
+[EXPECTED]  (a 1-hour washer slot costs 5.00 CAD, matching the captured payment)
+{
+    "reservationId": 2,
+    "reservationStatus": "PENDING_PAYMENT",
+    "machineNumber": "W002",
+    "machineType": "WASHER",
+    "startTime": "2026-12-09T10:00:00",
+    "endTime": "2026-12-09T11:00:00",
+    "amount": 5.00,
+    "currency": "CAD",
+    "payBefore": "<createdAt + 15 minutes>"
+}
+
+--- POST /api/payments  (success) ---
+curl -i -b cust.txt -X POST $BASE/api/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: test-payment-001" \
+  -d '{"reservationId":1,"paymentToken":"tok_visa"}'
+
+[CAPTURED]
+HTTP/1.1 201
+Location: /api/payments/1
+{"id":1,"reservationId":1,"reservationStatus":"CONFIRMED","machineNumber":"W001","customerEmail":"testuser@example.com","amount":5.00,"currency":"CAD","paymentMethod":"SIMULATED","paymentStatus":"SUCCEEDED","paymentDate":"2026-12-07T13:23:53.801467051","transactionRef":"sim_ch_fa584254a32b435298c7","failureReason":null}
+
+App log lines for the same call [CAPTURED]:
+  PaymentService : Payment 1 succeeded for reservation 1 (5.00 CAD)
+  RequestLogFilter : method=POST path=/api/payments status=201 ms=316 user=2
+
+--- Repeat the same request with the same Idempotency-Key ---
+[EXPECTED]
+HTTP/1.1 201
+Idempotent-Replayed: true
+(same body as the first call, no second charge)
+
+--- Pay a reservation that is already paid ---
+[CAPTURED]
+HTTP/1.1 409
+{"message":"Reservation is already paid"}
+
+--- POST /api/payments  (declined card) ---
+curl -i -b cust.txt -X POST $BASE/api/payments \
+  -H "Content-Type: application/json" \
+  -d '{"reservationId":2,"paymentToken":"tok_chargeDeclined"}'
+
+[EXPECTED]
+HTTP/1.1 402
+{"id":2,"reservationId":2,"reservationStatus":"PENDING_PAYMENT","machineNumber":"W002","customerEmail":"testuser@example.com","amount":5.00,"currency":"CAD","paymentMethod":"SIMULATED","paymentStatus":"FAILED","paymentDate":"...","transactionRef":"sim_ch_...","failureReason":"Your card was declined."}
+The customer can retry the same reservation with tok_visa.
+Other decline tokens: tok_chargeDeclinedInsufficientFunds ("Your card has insufficient funds."),
+                      tok_chargeDeclinedExpiredCard ("Your card has expired.")
+
+--- GET /api/payments  (my payments) ---
+curl -s -b cust.txt $BASE/api/payments | python3 -m json.tool
+
+[CAPTURED]  (before the declined test)
+[
+    {
+        "id": 1,
+        "reservationId": 1,
+        "reservationStatus": "CONFIRMED",
+        "machineNumber": "W001",
+        "customerEmail": "testuser@example.com",
+        "amount": 5.0,
+        "currency": "CAD",
+        "paymentMethod": "SIMULATED",
+        "paymentStatus": "SUCCEEDED",
+        "paymentDate": "2026-12-07T13:23:53.801467",
+        "transactionRef": "sim_ch_fa584254a32b435298c7",
+        "failureReason": null
+    }
+]
+
+--- GET /api/payments/{paymentId} ---
+curl -s -b cust.txt $BASE/api/payments/1 | python3 -m json.tool
+
+[EXPECTED]  The single object shown above (not wrapped in an array).
+
+--- GET /api/reservations/{id}/payments ---
+curl -s -b cust.txt $BASE/api/reservations/1/payments | python3 -m json.tool
+
+[EXPECTED]  Array of payment attempts for reservation 1, newest first.
+
+--- GET /api/admin/payments  (admin, all customers) ---
+curl -s -b admin.txt $BASE/api/admin/payments | python3 -m json.tool
+curl -s -b admin.txt "$BASE/api/admin/payments?status=SUCCEEDED" | python3 -m json.tool
+curl -s -b admin.txt "$BASE/api/admin/payments?status=REFUNDED"  | python3 -m json.tool
+
+[EXPECTED]  Array of payments from every customer, newest first. With ?status= only that status.
+
+--- Refund (done by cancelling the paid reservation) ---
+curl -s -b admin.txt -X PATCH $BASE/api/reservations/1/cancel | python3 -m json.tool
+curl -s -b admin.txt "$BASE/api/admin/payments?status=REFUNDED" | python3 -m json.tool
+
+[EXPECTED]  Reservation 1 becomes "CANCELLED"; payment 1 now shows "paymentStatus": "REFUNDED".
+
+
+=======================================================================
+6. NOTIFICATIONS
+=======================================================================
+
+--- GET /api/notifications ---
+curl -s -b cust.txt $BASE/api/notifications | python3 -m json.tool
+
+[EXPECTED]  (newest first; "type" is the event name)
+[
+    {
+        "id": 2,
+        "type": "PaymentCompleted",
+        "message": "Payment of $5.00 CAD received for reservation #1. Your booking is confirmed.",
+        "createdAt": "2026-12-07T13:23:53..."
+    },
+    {
+        "id": 1,
+        "type": "ReservationCreated",
+        "message": "Reservation #1 for machine W001 is held from Tue. Dec. 8, 1:22 p.m. to Tue. Dec. 8, 2:22 p.m.. Complete payment to confirm it.",
+        "createdAt": "2026-12-07T13:23:10..."
+    }
+]
+The two messages above match what the notification service logged [CAPTURED]:
+  [SIMULATED NOTIFICATION] user=2 Reservation #1 for machine W001 is held from ... Complete payment to confirm it.
+  [SIMULATED NOTIFICATION] user=2 Payment of $5.00 CAD received for reservation #1. Your booking is confirmed.
+
+Check the notification service directly:
+  docker compose logs --since=5m notification-service
+
+--- Notification service not reachable ---
+[CAPTURED]
+HTTP/1.1 503
+{"message":"Notifications are temporarily unavailable"}
+(happens when the app runs without the notification container, e.g. started with Maven only)
+
+--- Not logged in ---
+[EXPECTED]
+HTTP/1.1 401
+{"message":"Please sign in"}
+
+
+=======================================================================
+7. AI ASSISTANT
+=======================================================================
+
+--- POST /api/ai/chat ---
+curl -s -b cust.txt -X POST $BASE/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Is there a dryer free right now?"}' | python3 -m json.tool
+
+[EXPECTED]  (needs the OpenAI API key; wording of the reply will vary)
+{
+    "reply": "Yes - dryers D001, D002 and D003 are all currently available."
+}
+
+No API key configured:
+HTTP/1.1 503  {"message":"AI assistant is not configured"}
+Empty or over 500 characters:
+HTTP/1.1 400  {"message":"Message must be between 1 and 500 characters"}
+OpenAI unreachable:
+HTTP/1.1 502  {"message":"AI service is currently unavailable"}
+
+--- POST /api/ai/search ---
+curl -s -b cust.txt -X POST $BASE/api/ai/search \
+  -H "Content-Type: application/json" \
+  -d '{"query":"available washer"}' | python3 -m json.tool
+
+[EXPECTED]  (matches the captured machine list: four washers that are AVAILABLE)
+[
+    {"id": 1, "machineNumber": "W001", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 2, "machineNumber": "W002", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 3, "machineNumber": "W003", "machineType": "WASHER", "status": "AVAILABLE", "active": true},
+    {"id": 4, "machineNumber": "W004", "machineType": "WASHER", "status": "AVAILABLE", "active": true}
+]
+Keywords understood: "washer", "dryer", "available".
+
+
+=======================================================================
+8. ADMIN - MAINTENANCE
+=======================================================================
+
+--- POST /api/admin/maintenance  (open maintenance, machine goes OUT_OF_SERVICE) ---
+curl -s -b admin.txt -X POST $BASE/api/admin/maintenance \
+  -H "Content-Type: application/json" \
+  -d '{"machineId":3,"description":"Replace drain pump"}' | python3 -m json.tool
+
+[EXPECTED]
+HTTP/1.1 201
+{
+    "maintenanceId": 1,
+    "machineId": 3,
+    "machineNumber": "W003",
+    "type": "MANUAL",
+    "status": "OPEN",
+    "description": "Replace drain pump",
+    "openedAt": "2026-12-08T...",
+    "completedAt": null
+}
+Second open on the same machine: 409 {"message":"Machine already has open maintenance"}
+
+--- GET /api/admin/maintenance ---
+curl -s -b admin.txt $BASE/api/admin/maintenance | python3 -m json.tool
+curl -s -b admin.txt "$BASE/api/admin/maintenance?status=OPEN" | python3 -m json.tool
+
+[EXPECTED]  Array of records like the one above. status must be OPEN or COMPLETED,
+            otherwise 400 {"message":"Status must be OPEN or COMPLETED"}.
+
+--- GET /api/admin/maintenance/{id} ---
+curl -s -b admin.txt $BASE/api/admin/maintenance/1 | python3 -m json.tool
+
+[EXPECTED]  The single record.
+
+--- PATCH /api/admin/maintenance/{id}/complete ---
+curl -s -b admin.txt -X PATCH $BASE/api/admin/maintenance/1/complete | python3 -m json.tool
+
+[EXPECTED]  Same record with "status": "COMPLETED" and "completedAt" filled in.
+Completing it twice: 409.
+
+
+=======================================================================
+9. ADMIN - SIMULATION
+=======================================================================
+
+--- POST /api/admin/simulation/tick  (run one simulation step now) ---
+curl -s -b admin.txt -X POST $BASE/api/admin/simulation/tick | python3 -m json.tool
+
+[EXPECTED]
+{
+    "machinesProcessed": 7
+}
+
+--- POST /api/admin/simulation/machines/{id}/failure ---
+curl -s -b admin.txt -X POST $BASE/api/admin/simulation/machines/4/failure \
+  -H "Content-Type: application/json" -d '{"reason":"Demo failure"}' | python3 -m json.tool
+
+[EXPECTED]
+{
+    "status": "OUT_OF_SERVICE"
+}
+This also opens a FAILURE maintenance record for the machine and refunds any paid
+reservation that was running on it. Body is optional (default reason: "Simulated failure (admin)").
+
+
+=======================================================================
+10. ADMIN - ANALYTICS
+=======================================================================
+
+--- GET /api/admin/analytics/summary ---
+curl -s -b admin.txt $BASE/api/admin/analytics/summary | python3 -m json.tool
+
+[EXPECTED]  (sample; numbers depend on your data)
+{
+    "machines": {
+        "total": 7,
+        "active": 7,
+        "byStatus": {"AVAILABLE": 7},
+        "byType": {"DRYER": 3, "WASHER": 4}
+    },
+    "reservations": {
+        "total": 2,
+        "byStatus": {"CONFIRMED": 1, "PENDING_PAYMENT": 1}
+    },
+    "payments": {
+        "total": 2,
+        "byStatus": {"FAILED": 1, "SUCCEEDED": 1}
+    },
+    "revenue": {"gross": 5.00, "refunded": 0.00, "net": 5.00},
+    "currency": "CAD",
+    "generatedAt": "2026-12-08T..."
+}
+
+--- Without logging in (what happens if admin.txt is empty) ---
+curl -s -b admin.txt $BASE/api/admin/analytics/summary
+
+[CAPTURED]
+{"message":"Please sign in"}
+
+--- As a customer ---
+curl -i -b cust.txt $BASE/api/admin/analytics/summary
+
+[EXPECTED]
+HTTP/1.1 403
+{"message":"Admins only"}
+
+
+=======================================================================
+11. HEALTH
+=======================================================================
+
+--- GET /health ---
+curl -i $BASE/health
+
+[EXPECTED]
+HTTP/1.1 200
+{"status":"UP","database":"UP"}
+
+Database unreachable:
+HTTP/1.1 503
+{"status":"DOWN","database":"DOWN"}
+
+Every response also carries an X-Request-Id header [CAPTURED, e.g. X-Request-Id: 26b69f2d]
+that matches the request ID in the app logs.
+
+
+=======================================================================
+QUICK END-TO-END DEMO (paste-safe, no comment lines)
+=======================================================================
+BASE=http://localhost:8080
+curl -s -X POST $BASE/api/auth/register -H "Content-Type: application/json" -d '{"name":"Demo User","email":"demo@example.com","password":"Password123!"}'
+curl -s -c cust.txt -X POST $BASE/api/auth/login -H "Content-Type: application/json" -d '{"email":"demo@example.com","password":"Password123!"}'
+curl -s -c admin.txt -X POST $BASE/api/auth/login -H "Content-Type: application/json" -d '{"email":"admin@laundromat.com","password":"admin12345"}'
+RID=$(curl -s -b cust.txt -X POST $BASE/api/reservations -H "Content-Type: application/json" -d '{"machineId":5,"startTime":"2026-12-12T09:00:00","endTime":"2026-12-12T10:00:00"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['reservationId'])"); echo $RID
+curl -s -b cust.txt -X POST $BASE/api/payments -H "Content-Type: application/json" -d "{\"reservationId\":$RID,\"paymentToken\":\"tok_visa\"}" | python3 -m json.tool
+sleep 2
+curl -s -b cust.txt $BASE/api/notifications | python3 -m json.tool
+curl -s -b admin.txt $BASE/api/admin/analytics/summary | python3 -m json.tool

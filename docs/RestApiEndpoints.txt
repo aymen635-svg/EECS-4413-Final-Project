@@ -1,0 +1,130 @@
+SMART LAUNDROMAT - REST API ENDPOINTS
+=====================================
+Base URL (local):  http://localhost:8080
+Base URL (cloud):  https://132-145-110-90.sslip.io
+
+Format: JSON in and out. Session cookie (JSESSIONID) set by /api/auth/login.
+Every error returns {"message": "..."}.
+Status codes: 200 OK, 201 Created, 204 No Content, 400 Bad input, 401 Not logged in,
+              402 Payment declined, 403 Wrong role, 404 Not found, 409 Conflict,
+              429 Too many login attempts, 503 Service unavailable.
+
+Access levels:
+  Public    no login needed
+  Customer  must be logged in (any role)
+  Admin     must be logged in as ADMIN
+
+
+Authentication
+
+Method  URL                              Function                               Access
+
+POST    /api/auth/register               Register a customer account            Public
+POST    /api/auth/login                  Log in (starts session)                Public
+POST    /api/auth/logout                 Log out (ends session)                 Customer
+GET     /api/users/me                    Get the logged-in user                 Customer
+
+
+Machines
+
+Method  URL                              Function                               Access
+
+GET     /api/machines                    Get active machines                    Public
+GET     /api/machines/all                Get all machines (active + inactive)   Public
+GET     /api/machines/{id}               Get machine by ID                      Public
+POST    /api/machines                    Add machine                            Admin
+PUT     /api/machines/{id}               Update machine                         Admin
+PATCH   /api/machines/{id}/status        Change status                          Admin
+DELETE  /api/machines/{id}               Deactivate machine                     Admin
+
+
+Availability
+
+Method  URL                              Function                               Access
+
+GET     /api/machines/availability       Find machines available for a          Public
+                                         time slot
+                                         (params: startTime, endTime,
+                                          optional category=WASHER|DRYER)
+
+
+Reservations
+
+Method  URL                              Function                               Access
+
+POST    /api/reservations               Create reservation                      Customer
+GET     /api/reservations               Get my reservations                     Customer
+GET     /api/reservations/{id}          Get reservation                         Customer (own) / Admin
+PATCH   /api/reservations/{id}/cancel   Cancel reservation (paid = refunded)    Customer (own) / Admin
+
+
+Payments
+
+Method  URL                                    Function                         Access
+
+GET     /api/payments/quote?reservationId=ID   Get price quote for a reservation Customer (own) / Admin
+POST    /api/payments                          Pay for a reservation            Customer
+                                               (optional Idempotency-Key header)
+GET     /api/payments                          Get my payments                  Customer
+GET     /api/payments/{paymentId}              Get one payment                  Customer (own) / Admin
+GET     /api/reservations/{id}/payments        Get payments for a reservation   Customer (own) / Admin
+GET     /api/admin/payments                    Get all payments                 Admin
+                                               (optional ?status=SUCCEEDED|FAILED|REFUNDED)
+
+Test payment tokens: tok_visa, tok_mastercard (succeed)
+                     tok_chargeDeclined, tok_chargeDeclinedInsufficientFunds,
+                     tok_chargeDeclinedExpiredCard (declined, HTTP 402)
+
+
+Notifications
+
+Method  URL                              Function                               Access
+
+GET     /api/notifications               Get my notifications (ReservationCreated,   Customer
+                                         PaymentCompleted, ...) from the
+                                         notification service
+
+
+AI Assistant
+
+Method  URL                              Function                               Access
+
+POST    /api/ai/chat                     Ask the assistant a question           Customer
+                                         body: {"message": "..."} (max 500 chars)
+POST    /api/ai/search                   Simple keyword search of machines      Customer
+                                         body: {"query": "available washer"}
+
+
+Admin - Maintenance
+
+Method  URL                                  Function                           Access
+
+GET     /api/admin/maintenance               List maintenance records           Admin
+                                             (optional ?status=OPEN|COMPLETED)
+GET     /api/admin/maintenance/{id}          Get one maintenance record         Admin
+POST    /api/admin/maintenance               Open maintenance (machine goes     Admin
+                                             OUT_OF_SERVICE)
+PATCH   /api/admin/maintenance/{id}/complete Complete maintenance               Admin
+
+
+Admin - Simulation
+
+Method  URL                                       Function                      Access
+
+POST    /api/admin/simulation/tick                Run one simulation step now   Admin
+POST    /api/admin/simulation/machines/{id}/failure  Force a machine failure    Admin
+
+
+Admin - Analytics
+
+Method  URL                              Function                               Access
+
+GET     /api/admin/analytics/summary     Machines, reservations, payments       Admin
+                                         and revenue summary
+
+
+Health
+
+Method  URL                              Function                               Access
+
+GET     /health                          App and database status (UP / DOWN)    Public
