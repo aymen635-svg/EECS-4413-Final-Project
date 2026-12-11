@@ -19,7 +19,7 @@ Docker network.
 | `setup-vm.sh` | One-time VM setup: Docker, firewall, `.env` with random passwords |
 | `deploy.sh` | Pull latest code, rebuild, start, wait for health check |
 
-**Public address:** `https://<public-ip-with-dashes>.sslip.io` (e.g. `https://140-238-1-2.sslip.io`).
+**Public address:** `https://132-145-110-90.sslip.io`
 [sslip.io](https://sslip.io) is a free DNS service that maps that name to the IP, so we get a real
 HTTPS certificate without buying a domain.
 

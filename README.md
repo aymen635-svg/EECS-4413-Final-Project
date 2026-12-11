@@ -43,7 +43,7 @@ Spring Boot app and image; it is not published to the host, and only the core ap
 ## Cloud deployment
 
 Deployed on an Oracle Cloud Always Free VM with Docker Compose and Caddy (automatic HTTPS).
-Public address: _add the https://...sslip.io URL here after deploying_.
+Public address: `https://132-145-110-90.sslip.io`
 Step-by-step instructions and scripts: [deploy/README.md](deploy/README.md).
 
 ## Folders
